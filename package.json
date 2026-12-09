@@ -1,0 +1,14 @@
+{
+  "name": "phone-as-a-server",
+  "version": "1.0.0",
+  "description": "Run a small Node.js server on an old Android phone with Termux",
+  "main": "server.js",
+  "private": true,
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

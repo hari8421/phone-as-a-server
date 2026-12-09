@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Phone Server</title>
+    <style>
+      :root {
+        --bg: #0e1116;
+        --card: #171c24;
+        --line: #263040;
+        --text: #e8edf5;
+        --muted: #8b98ab;
+        --ok: #3ddc97;
+        --warn: #ffc857;
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        padding: 24px;
+        background: radial-gradient(circle at 20% -10%, #1b2735, #0e1116 60%);
+        color: var(--text);
+        font: 16px/1.5 system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      }
+      header { display: flex; gap: 12px; align-items: center; margin-bottom: 20px; }
+      h1 { font-size: 20px; margin: 0; font-weight: 650; }
+      .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--muted); }
+      .dot.online { background: var(--ok); box-shadow: 0 0 12px var(--ok); }
+      .dot.offline { background: var(--warn); }
+      .sub { color: var(--muted); font-size: 13px; margin-left: auto; }
+      .grid {
+        display: grid;
+        gap: 14px;
+        grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      }
+      .card {
+        background: var(--card);
+        border: 1px solid var(--line);
+        border-radius: 14px;
+        padding: 16px;
+      }
+      .label { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .06em; }
+      .value { font-size: 26px; font-weight: 650; margin-top: 6px; font-variant-numeric: tabular-nums; }
+      .small { font-size: 13px; color: var(--muted); margin-top: 4px; word-break: break-word; }
+      .wide { grid-column: 1 / -1; }
+      code { background: #0b0f14; border: 1px solid var(--line); border-radius: 6px; padding: 1px 6px; font-size: 13px; }
+      .row { display: flex; justify-content: space-between; padding: 6px 0; border-bottom: 1px solid var(--line); }
+      .row:last-child { border-bottom: 0; }
+    </style>
+  </head>
+  <body>
+    <header>
+      <span class="dot" id="dot"></span>
+      <h1>Phone Server</h1>
+      <span class="sub" id="updated">loading…</span>
+    </header>
+
+    <div class="grid">
+      <div class="card">
+        <div class="label">Server uptime</div>
+        <div class="value" id="uptime">—</div>
+        <div class="small" id="hostname">—</div>
+      </div>
+      <div class="card">
+        <div class="label">Battery</div>
+        <div class="value" id="battery">—</div>
+        <div class="small" id="batteryDetail">needs Termux:API</div>
+      </div>
+      <div class="card">
+        <div class="label">Memory</div>
+        <div class="value" id="memory">—</div>
+        <div class="small" id="memoryDetail">—</div>
+      </div>
+      <div class="card">
+        <div class="label">Load (1 min)</div>
+        <div class="value" id="load">—</div>
+        <div class="small" id="loadDetail">—</div>
+      </div>
+      <div class="card wide">
+        <div class="label">Details</div>
+        <div id="details"></div>
+      </div>
+    </div>
+
+    <!-- Same-origin: pass the token from the URL so the dashboard works with API_TOKEN set. -->
+    <script>
+      const token = new URLSearchParams(location.search).get('token');
+      const api = token ? '/api/status?token=' + encodeURIComponent(token) : '/api/status';
+
+      const fmtTime = (s) => {
+        const d = Math.floor(s / 86400);
+        const h = Math.floor((s % 86400) / 3600);
+        const m = Math.floor((s % 3600) / 60);
+        if (d) return `${d}d ${h}h`;
+        if (h) return `${h}h ${m}m`;
+        return `${m}m`;
+      };
+
+      function row(label, value) {
+        return `<div class="row"><span>${label}</span><span>${value ?? '—'}</span></div>`;
+      }
+
+      async function tick() {
+        const dot = document.getElementById('dot');
+        try {
+          const res = await fetch(api, { cache: 'no-store' });
+          if (!res.ok) throw new Error(res.status);
+          const d = await res.json();
+
+          dot.className = 'dot online';
+          document.getElementById('updated').textContent = 'updated ' + new Date().toLocaleTimeString();
+          document.getElementById('uptime').textContent = fmtTime(d.uptimeSeconds);
+          document.getElementById('hostname').textContent = d.host;
+          document.getElementById('battery').textContent = d.battery?.percentage != null ? d.battery.percentage + '%' : '—';
+          document.getElementById('batteryDetail').textContent = d.battery
+            ? `${d.battery.plugged ?? '—'} · ${d.battery.temperature ?? '—'}°C`
+            : 'needs Termux:API';
+          document.getElementById('memory').textContent = d.memory.totalMb + ' MB';
+          document.getElementById('memoryDetail').textContent = d.memory.freeMb + ' MB free';
+          document.getElementById('load').textContent = d.load[0];
+          document.getElementById('loadDetail').textContent = d.cpuCount + ' cores · ' + d.load.join(' / ');
+          document.getElementById('details').innerHTML = [
+            row('Platform', d.platform),
+            row('Node', d.nodeVersion),
+            row('Host uptime', fmtTime(d.hostUptimeSeconds)),
+            row('Storage free', d.storage?.freeMb != null ? d.storage.freeMb + ' MB' : 'needs Termux:API'),
+            row('Health check', '<code>/health</code>'),
+            row('JSON API', '<code>/api/status</code>'),
+          ].join('');
+        } catch (err) {
+          dot.className = 'dot offline';
+          document.getElementById('updated').textContent = 'no connection (' + err.message + ')';
+        }
+      }
+
+      tick();
+      setInterval(tick, 10000);
+    </script>
+  </body>
+</html>
