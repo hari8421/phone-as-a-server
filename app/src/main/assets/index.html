@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <meta name="theme-color" content="#f7f8f4" />
+    <title>HomeOS</title>
+    <link rel="icon" href="/brand.svg" />
+    <link rel="stylesheet" href="/ui.css" />
+    <script defer src="/main.js"></script>
+  </head>
+  <body>
+    <div id="pair" hidden>
+      <section class="pair-panel panel">
+        <div class="art">
+          <div class="logo"><img src="/brand.svg" alt="" />HomeOS</div>
+        </div>
+        <form id="pairing">
+          <h1>Pair this browser</h1>
+          <p>On the server phone, open HomeOS and find the one-time code under <b>Browser access</b>.</p>
+          <label for="pin">8-digit code</label>
+          <input
+            id="pin"
+            inputmode="numeric"
+            autocomplete="one-time-code"
+            pattern="[0-9]{8}"
+            placeholder="00000000"
+            maxlength="8"
+            required
+          />
+          <div id="pairError" role="alert"></div>
+          <button class="primary wide">Connect to HomeOS</button>
+          <small
+            >Only pair on a trusted network. Verify the certificate fingerprint on the phone before
+            entering a code. Access lasts up to 12 hours.</small
+          >
+        </form>
+      </section>
+    </div>
+    <div id="shell" hidden>
+      <header>
+        <div class="wrap bar">
+          <button data-to="home" class="logo"><img src="/brand.svg" alt="" />HomeOS</button>
+          <nav aria-label="Main"></nav>
+          <div id="identity"></div>
+        </div>
+      </header>
+      <main class="wrap">
+        <div id="alert" role="status"></div>
+        <section id="home" hidden>
+          <div class="hero art">
+            <div id="badge"></div>
+            <h1 id="phoneName"></h1>
+            <p id="tagline"></p>
+            <div class="row" id="heroActions"></div>
+          </div>
+          <section id="metrics"></section>
+          <div class="columns">
+            <div>
+              <div id="access"></div>
+              <section id="recent"></section>
+            </div>
+            <aside>
+              <div id="browse"></div>
+              <div id="quick"></div>
+            </aside>
+          </div>
+        </section>
+        <section id="library" hidden>
+          <div class="heading">
+            <div>
+              <h1>Library</h1>
+              <p id="folderName"></p>
+            </div>
+            <div class="row" id="libActions"></div>
+          </div>
+          <div class="row filter">
+            <label class="search"
+              ><span data-icon="search"></span
+              ><input
+                type="search"
+                placeholder="Search files or folders"
+                aria-label="Search library"
+                id="query"
+            /></label>
+            <select id="sort" aria-label="Sort files">
+              <option value="new">Newest</option>
+              <option value="name">Name</option>
+              <option value="size">Largest</option>
+            </select>
+          </div>
+          <div class="tabs" id="filters"></div>
+          <div id="files"></div>
+          <button id="more" class="soft" hidden>Show more</button>
+        </section>
+        <section id="devices" hidden>
+          <div class="heading">
+            <div>
+              <h1>Devices</h1>
+              <p>Send actions to devices on your Wi-Fi.</p>
+            </div>
+            <button data-act="add" class="primary host">Add device</button>
+          </div>
+          <div id="deviceList"></div>
+          <section class="panel help">
+            <h3>How controls work</h3>
+            <p>
+              Each button sends an HTTP POST to a preset address. A successful request confirms delivery
+              only. Check the device to verify its state.
+            </p>
+            <p>Only add low-risk devices such as lights. Every paired browser can use these controls.</p>
+          </section>
+        </section>
+        <section id="apps" hidden>
+          <div class="heading">
+            <div>
+              <h1>Apps</h1>
+              <p>Shared tools and small web apps.</p>
+            </div>
+          </div>
+          <div class="columns">
+            <section class="panel pad">
+              <h2>Household note</h2>
+              <p>Everyone paired can read and edit this note.</p>
+              <textarea
+                maxlength="6000"
+                id="note"
+                rows="8"
+                aria-label="Shared note"
+                placeholder="Shopping list, ideas or a message for home…"
+              ></textarea>
+              <div class="row">
+                <button data-act="saveNote" class="primary">Save note</button
+                ><button data-act="reloadNote" class="soft">Reload</button>
+              </div>
+            </section>
+            <aside class="panel pad">
+              <h2>Mini apps</h2>
+              <p id="appsHelp"></p>
+              <div id="mini"></div>
+            </aside>
+          </div>
+        </section>
+        <section id="assistant" hidden>
+          <div class="heading">
+            <div>
+              <h1>Assistant</h1>
+              <p>Type a command or tap the microphone.</p>
+            </div>
+          </div>
+          <div class="columns">
+            <section class="panel pad">
+              <div id="transcript" aria-live="polite"></div>
+              <form id="askForm" class="row">
+                <input
+                  id="prompt"
+                  aria-label="Your message"
+                  placeholder="Ask HomeOS…"
+                  maxlength="1200"
+                  required
+                />
+                <button
+                  type="button"
+                  data-act="voice"
+                  class="soft square"
+                  aria-label="Use microphone"
+                  data-icon="mic"
+                ></button>
+                <button class="primary square" aria-label="Send" data-icon="send"></button>
+              </form>
+              <label class="check"><input id="talk" type="checkbox" /> Read replies aloud</label>
+              <small
+                >Speech may use your system or browser provider’s online services. Use text for private
+                prompts.</small
+              >
+            </section>
+            <aside>
+              <section class="panel pad">
+                <h2>Try a command</h2>
+                <div id="suggestions"></div>
+              </section>
+              <section id="modelInfo" class="panel pad"></section>
+            </aside>
+          </div>
+        </section>
+      </main>
+    </div>
+    <input type="file" id="picker" multiple hidden />
+    <div id="progress" class="panel" role="status" hidden>
+      <div class="between"><b></b><button data-act="cancel">Cancel</button></div>
+      <progress max="100"></progress>
+    </div>
+    <div id="toast" role="status" hidden></div>
+    <dialog id="modal">
+      <div class="between">
+        <h2 id="dialogTitle"></h2>
+        <button class="soft square" data-act="close" aria-label="Close" data-icon="x"></button>
+      </div>
+      <div id="body"></div>
+    </dialog>
+    <div id="loading">Opening HomeOS…</div>
+  </body>
+</html>

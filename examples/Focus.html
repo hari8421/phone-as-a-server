@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Focus timer</title>
+  <style>
+    body {
+      background: #133e34;
+      color: #f6fbe5;
+      display: grid;
+      place-items: center;
+      text-align: center;
+      font: 16px system-ui;
+      margin: 0;
+      min-height: 100vh;
+    }
+    h1 {
+      font-size: 18px;
+    }
+    output {
+      font-size: clamp(48px, 16vw, 110px);
+      display: block;
+      font-variant-numeric: tabular-nums;
+    }
+    button,
+    select {
+      border: none;
+      border-radius: 14px;
+      padding: 12px;
+      color: #133e34;
+      font: inherit;
+      margin: 6px;
+      background: #d6fa9e;
+    }
+    select {
+      background: #fff;
+    }
+  </style>
+  <main>
+    <h1>Focus timer</h1>
+    <select aria-label="Duration">
+      <option value="1500">25 minutes</option>
+      <option value="600">10 minutes</option>
+      <option value="300">5 minutes</option>
+    </select>
+    <output>25:00</output>
+    <button id="toggle">Start</button><button id="reset">Reset</button>
+  </main>
+  <script>
+    const display = document.querySelector("output"),
+      duration = document.querySelector("select"),
+      toggle = document.querySelector("#toggle");
+    let left = 1500,
+      end = 0;
+    function tick() {
+      if (end) left = Math.max(0, Math.ceil((end - Date.now()) / 1000));
+      if (!left) end = 0;
+      toggle.textContent = end ? "Pause" : "Start";
+      display.textContent = left
+        ? String(Math.floor(left / 60)).padStart(2, "0") + ":" + String(left % 60).padStart(2, "0")
+        : "Done";
+    }
+    toggle.onclick = () => {
+      if (!left) left = +duration.value;
+      end = end ? 0 : Date.now() + left * 1000;
+      tick();
+    };
+    duration.onchange = document.querySelector("#reset").onclick = () => {
+      end = 0;
+      left = +duration.value;
+      tick();
+    };
+    setInterval(tick, 500);
+  </script>
+</html>
