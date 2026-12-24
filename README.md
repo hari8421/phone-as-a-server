@@ -1,8 +1,12 @@
-# HomeOS • Phone as a server
+# HomeOS 1.1 • Movies and music preview
 
 Use a spare Android phone as a private media and file server for your home Wi-Fi. Pick a folder, start sharing, then pair a browser. The Pixel remains the control panel. Built for Android 13+ with a Pixel 6a in mind.
 
-**[Start here · Installation and how-to guide](docs/HOW-TO.md)** · [Build and test](docs/DEVELOPMENT.md) · [Try a mini app](examples/Focus.html)
+**[Start here · Installation and how-to guide](docs/HOW-TO.md)** · **[Use the built-in players](docs/PLAYERS.md)** · [Build and test](docs/DEVELOPMENT.md) · [Try a mini app](examples/Focus.html)
+
+## Two built-in players
+
+**Movies** offers artwork, Continue watching, My list, optional WebVTT subtitles, speed control and ten-second jumps. **Music** has device-local playlists, liked songs, a queue, shuffle, repeat and a compact bar for listening while browsing. Each paired browser controls its own stream. The app uses your own files and does not connect to a streaming subscription.
 
 ## Your first stream
 

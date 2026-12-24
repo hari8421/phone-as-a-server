@@ -27,6 +27,10 @@ final class Portal implements Closeable {
       Map.of(
           "/",
           "text/html",
+          "/players.js",
+          "text/javascript",
+          "/players.css",
+          "text/css",
           "/ui.css",
           "text/css",
           "/main.js",

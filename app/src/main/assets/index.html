@@ -7,6 +7,8 @@
     <title>HomeOS</title>
     <link rel="icon" href="/brand.svg" />
     <link rel="stylesheet" href="/ui.css" />
+    <link rel="stylesheet" href="/players.css" />
+    <script defer src="/players.js"></script>
     <script defer src="/main.js"></script>
   </head>
   <body>
@@ -184,6 +186,8 @@
           </div>
         </section>
       </main>
+      <audio id="sound" preload="none" hidden></audio>
+      <section id="dock" aria-label="Music player" hidden></section>
     </div>
     <input type="file" id="picker" multiple hidden />
     <div id="progress" class="panel" role="status" hidden>

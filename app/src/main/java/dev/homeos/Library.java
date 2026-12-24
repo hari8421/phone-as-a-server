@@ -51,6 +51,7 @@ final class Library {
             case "png" -> "image/png";
             case "webp" -> "image/webp";
             case "gif" -> "image/gif";
+            case "vtt" -> "text/vtt";
             default -> "application/octet-stream";
           };
       kind =

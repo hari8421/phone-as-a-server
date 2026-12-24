@@ -7,14 +7,14 @@
 ## 1. Install HomeOS
 
 - Update Android and Android System WebView. If using a Pixel 6a, review [Google’s battery notice](https://support.google.com/pixelphone/answer/16340779) before using it for long periods. Avoid a hot or enclosed location. If you see swelling or a temperature warning, stop using the phone and follow [Google’s temperature guidance](https://support.google.com/pixelphone/answer/15679416).
-- Use the signed preview supplied with this project or [build a copy yourself](DEVELOPMENT.md). The repository contains source code. No signing keys or APKs are checked in.
-- For the preview, download `HomeOS-1.0.0.apk` on the server phone. If you received a ZIP, extract it in **Files** first. Open the APK in Files and review the Android installation prompt. If Android asks for permission to install from this source, only allow it for the installer you trust and turn that permission off after installing. Keep Play Protect on.
+- If upgrading from the 1.0 preview, [check the update steps](PLAYERS.md#update-and-connect). Use the signed preview supplied with this project or [build a copy yourself](DEVELOPMENT.md). The repository contains source code. No signing keys or APKs are checked in.
+- For the preview, download `HomeOS-1.1.0.apk` on the server phone. If you received a ZIP, extract it in **Files** first. Open the APK in Files and review the Android installation prompt. If Android asks for permission to install from this source, only allow it for the installer you trust and turn that permission off after installing. Keep Play Protect on.
 - Open **HomeOS**. You should see your phone model, **Sharing off**, free space, battery percentage and battery temperature.
 
 <details>
 <summary>Verify the preview download on a computer</summary>
 
-The SHA-256 of the original preview APK is `4f8a4d3249acb36dff4a49e2e09aa15aed80b7bac2f594b1a12b28f86b8baefe`. Run `sha256sum HomeOS-1.0.0.apk` on Linux, `shasum -a 256 HomeOS-1.0.0.apk` on macOS or `Get-FileHash .\HomeOS-1.0.0.apk` in PowerShell. Compare all digits. A locally built APK will differ.
+The SHA-256 of the 1.1 preview APK is `54550234ca20afdcc071fd46dd4528f88d6584cebca1c9c0b2344240d1d4b5eb`. Run `sha256sum HomeOS-1.1.0.apk` on Linux, `shasum -a 256 HomeOS-1.1.0.apk` on macOS or `Get-FileHash .\HomeOS-1.1.0.apk` in PowerShell. Compare all digits. A locally built APK will differ.
 
 The APK checksum verifies a download. The HTTPS fingerprint in step 3 identifies your particular phone. They are different values.
 </details>
@@ -23,7 +23,7 @@ The APK checksum verifies a download. The HTTPS fingerprint in step 3 identifies
 
 1. In the phone’s **Files** app, create **Internal storage → HomeOS**. Create optional subfolders named Movies, Music and Photos. Copy a short MP3 into Music and an H.264/AAC MP4 into Movies. Use copies while testing.
 2. In HomeOS, tap **Choose folder**, navigate into HomeOS and select **Use this folder → Allow**. The Android document picker grants access to that directory and its descendants. Avoid roots, Downloads, cloud providers and folders with private documents.
-3. Tap **Library**. You should see the files. Tap a song to test local playback. Close the player and return to **Home**.
+3. Tap **Library**. You should see the files. Tap a song to test local playback. Go back to **Home** to see the compact player. Tap × on the music bar to stop.
 4. Connect the phone and laptop to the same trusted Wi-Fi subnet. Tap **Start sharing**. Allow notifications to get a quick stop control. The server is ready when **Server online** and an HTTPS address appear under **Browser access**.
 
 Every paired browser can read the entire indexed library, download files, edit the shared note, trigger configured device commands and send questions to a configured model. Upload permission is separate. There are no per-person roles.
@@ -47,6 +47,8 @@ Keep the server on your private Wi-Fi. Never forward port 8443 on the router. A 
 
 ## 4. Play and transfer files
 
+**[Read the player guide](PLAYERS.md)** for upgrading from 1.0, artwork, subtitles, playlists, queue controls and testing two clients.
+
 | Task | Steps |
 | --- | --- |
 | Stream | On the laptop, open **Library → Music** and select the MP3. Try **Movies** and drag the playback slider. The selected browser plays the media. |
@@ -56,7 +58,7 @@ Keep the server on your private Wi-Fi. Never forward port 8443 on the router. A 
 | Copy large collections | Use a USB data cable and Android file transfer to copy directly into the chosen folder, then tap **Library → Refresh**. |
 | Change access | **Stop sharing → Change folder** or **Remove access**. Removing access leaves the files in place. Use Files on the phone for moves and deletions. |
 
-**Limits.** Direct playback depends on the client’s decoder. Start with MP3 or MP4 containing H.264 video and AAC audio. If an MKV or HEVC file fails, download it for another player or convert a copy on a computer. No transcoding happens on the Pixel. Music advances to the next track in library order while the player stays open. Close the player to stop.
+**Limits.** Direct playback depends on the client’s decoder. Start with MP3 or MP4 containing H.264 video and AAC audio. If an MKV or HEVC file fails, download it for another player or convert a copy on a computer. No transcoding happens on the Pixel. Music follows the active queue. Close Now playing to keep listening. Use **Stop music** to end playback.
 
 The index covers up to 3,000 files, the root plus five subfolder levels and 250 directories. Hidden names and files of unknown size are skipped. Only known media extensions get a player. Browser uploads go into the selected root, one at a time, with a 16 GiB per-file cap and a 512 MiB internal free-space reserve. Use a new name if a file exists. A failed upload may leave a `HomeOS-part-…` file after a crash. Check that no transfer is running before cleaning it up in Files. Start with internal storage because external providers differ in seeking and rename support.
 

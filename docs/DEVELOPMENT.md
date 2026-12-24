@@ -7,7 +7,7 @@
 Use JDK 17 or 21, the Android SDK Platform 36 and Build Tools 35.0.0. The Gradle wrapper selects Gradle 8.14.3. The Android Gradle Plugin is 8.13.0. Minimum Android API is 33, target is 36. Set `ANDROID_HOME` or use Android Studio’s local SDK location. No Android NDK or Node install is needed to build.
 
 ```sh
-git clone https://github.com/hari8421/phone-as-a-server.git
+git clone --branch preview/media-players https://github.com/hari8421/phone-as-a-server.git
 cd phone-as-a-server
 ./gradlew assembleDebug lintDebug
 ```
@@ -67,10 +67,18 @@ The server is deliberately small and suitable for a few trusted clients. It acce
 - Expect a fresh installation to have a new self-signed certificate. Check the fingerprint before pairing. No public hosting, proxy, public DNS, automatic UPnP port mapping or internet access to this service is supported.
 - When raising target SDK to 37+, implement and test the [Android local-network permission](https://developer.android.com/privacy-and-security/local-network-permission) before enabling discovery, device controls or listener startup.
 
+## Player implementation
+
+[players.js](../app/src/main/assets/players.js) and [players.css](../app/src/main/assets/players.css) are bundled in the APK and served from the same asset allowlist as the dashboard. The phone WebView and paired browsers can request the same indexed media and WebVTT files. The video player uses the platform decoder and native controls. Music reuses one audio element outside the dialog, so dashboard navigation preserves the active decoder. A WebChromeClient provides fullscreen support on Android. No additional permissions are needed.
+
+Each client keeps its own local playlists, liked songs and movie positions. It drops playback on logout. The server never receives the private playlist names. Images and captions come from the selected shared folder. Browser storage is local to an origin. The music queue is transient.
+
 ## Preview verification
 
-The release and debug builds compiled. The release signature, APK alignment, manifest and bundled assets were checked. Release lint reported zero errors and three warnings. JavaScript is required by the bundled dashboard. Its origin is restricted and the local page forbids frames. The two free-space warnings refer to using currently usable space instead of estimating reclaimable application caches.
+The 1.1 release build compiled. The release signature, APK alignment, manifest and bundled assets were checked. Release lint reported zero errors and three warnings. JavaScript is required by the bundled dashboard. Its origin is restricted and the local page forbids frames. The two free-space warnings refer to using currently usable space instead of estimating reclaimable application caches.
 
 Automated checks cover code reuse and expiry, session expiry and revocation, failed-attempt limits, origin and header rejection, authorized downloads, full and partial reads, invalid ranges, upload names and byte integrity. DOM checks cover both UI modes, file filtering, favorites, player selection, note saving, device confirmation, isolated app launch selection and logout.
+
+The 1.1 tests also cover two concurrent authenticated byte ranges against separate files, logout isolation and protected WebVTT delivery. The dashboard tests simulate playback events to check resume, skips, playlist edits, queue advance, shuffle, repeat, music during navigation, voice commands and cleanup. These tests do not measure concurrent decoder throughput.
 
 Physical Pixel behavior, Android Keystore interoperability, visual layout, decoder support, sustained screen-off operation, the Termux model and real device webhooks still need hands-on testing. The demo lamp and model scripts are optional examples. See [HOW-TO.md](HOW-TO.md).

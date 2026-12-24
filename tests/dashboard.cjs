@@ -12,7 +12,30 @@ async function check(host) {
   const errors = [];
   w.addEventListener("error", (e) => errors.push(e.message));
   w.scrollTo = () => {};
-  w.HTMLMediaElement.prototype.pause = w.HTMLMediaElement.prototype.load = () => {};
+  // No codecs in jsdom. Drive native media events and inspect player state separately.
+  const media = w.HTMLMediaElement.prototype;
+  Object.defineProperty(media, "paused", {
+    get() {
+      return !this.isPlaying;
+    },
+  });
+  Object.defineProperty(media, "duration", {
+    get() {
+      return 240;
+    },
+  });
+  media.play = function () {
+    this.isPlaying = true;
+    this.dispatchEvent(new w.Event("play"));
+    return Promise.resolve();
+  };
+  media.pause = function () {
+    this.isPlaying = false;
+    this.dispatchEvent(new w.Event("pause"));
+  };
+  media.load = function () {
+    this.currentTime = 0;
+  };
   w.HTMLDialogElement.prototype.showModal = function () {
     this.open = true;
   };
@@ -39,6 +62,10 @@ async function check(host) {
   const files = [
     { name: "Clip <img src=bad>.mp4", id: "abc", kind: "movies", size: 12, dir: "Movies/" },
     { name: "Night.mp3", id: "bg", kind: "music", size: 4242, dir: "Songs/" },
+    { name: "Clip <img src=bad>.vtt", kind: "other", id: "sub", dir: "Movies/", size: 75 },
+    { name: "cover.jpg", kind: "images", id: "art", dir: "Songs/", size: 512 },
+    { name: "Arun - Trees.mp3", kind: "music", id: "bg2", dir: "Songs/", size: 1124 },
+    { name: "Evening.mp4", kind: "movies", id: "film2", dir: "Movies/", size: 555 },
     { name: "Timer.html", id: "timer", kind: "apps", size: 4242, dir: "" },
   ];
   const calls = [];
@@ -95,7 +122,8 @@ async function check(host) {
     await tick();
   };
   try {
-    w.eval(read("main.js"));
+    // Loading into one script here keeps the same global lexical bindings as deferred scripts.
+    w.eval(read("players.js") + "\n" + read("main.js"));
     await tick();
     if (!host) {
       assert.equal(el("#pair").hidden, false);
@@ -115,10 +143,60 @@ async function check(host) {
     assert(!el("#shell").hidden);
     assert.equal(el("#phoneName").textContent, state.name);
     await click("#browse [data-filter=movies]");
-    assert.equal(d.querySelectorAll("#files .file").length, 1);
+    assert.equal(d.querySelectorAll(".movie-grid .film-card").length, 2);
     assert(!d.querySelector("#files img"));
     await click("#files [data-open]");
     assert(el("video").src.endsWith("/file/abc"));
+    assert(el("track").src.endsWith("/file/sub"));
+    el("video").currentTime = 47;
+    await click("[data-media=ahead10]");
+    assert.equal(el("video").currentTime, 57);
+    await click("[data-act=close]");
+    assert(el("#files").textContent.includes("Continue watching"));
+    await click(".film-strip [data-open]");
+    el("video").dispatchEvent(new w.Event("loadedmetadata"));
+    assert.equal(el("video").currentTime, 57);
+    await click("[data-media=nextFilm]");
+    assert(el("video").src.endsWith("/file/film2"));
+    await click("[data-act=close]");
+    await click("#filters [data-filter=music]");
+    assert(el(".song img").src.endsWith("/file/art"));
+    await click("[data-media=listEdit]");
+    await click("#body [data-media=listNew]");
+    el("#listForm input").value = "My <b>mix</b>";
+    await click("#listForm button");
+    assert.equal(el("[data-scope='0']").textContent, "My <b>mix</b>");
+    await click("[data-scope='0']");
+    assert.equal(d.querySelectorAll(".song").length, 1);
+    await click("[data-media=playAll]");
+    const audio = el("#sound");
+    assert(audio.src.endsWith("/file/bg") && !audio.paused);
+    await click("[data-scope=songs]");
+    await click("[data-media=enqueue][data-id=bg2]");
+    audio.dispatchEvent(new w.Event("ended"));
+    assert(audio.src.endsWith("/file/bg2"));
+    await click("nav [data-to=home]");
+    assert(!el("#dock").hidden && !audio.paused);
+    await click("#dock .dock-title");
+    assert.equal(d.querySelectorAll(".queued").length, 2);
+    await click("[data-media=shuffle]");
+    assert.equal(el("[data-media=shuffle]").getAttribute("aria-pressed"), "true");
+    await click("[data-media=repeat]");
+    await click("[data-media=repeat]");
+    audio.dispatchEvent(new w.Event("ended"));
+    assert(audio.src.endsWith("/file/bg2"));
+    await click("#listener [data-media=toggle]");
+    assert(audio.paused);
+    const range = el("#listener .scrub");
+    range.value = "500";
+    range.dispatchEvent(new w.Event("input", { bubbles: true }));
+    assert.equal(audio.currentTime, 120);
+    await click("[data-act=close]");
+    await click("#dock [data-media=toggle]");
+    assert(!audio.paused);
+    await click("#browse [data-filter=movies]");
+    await click(".movie-grid [data-open]");
+    assert(audio.paused, "Opening a movie must pause music");
     await click("[data-act=close]");
     await click("#filters [data-filter=music]");
     await click("#files [data-star]");
@@ -140,6 +218,12 @@ async function check(host) {
     assert(el("#transcript").textContent.includes("65%"));
     w.heard("Play music");
     assert(el("audio").src.endsWith("/file/bg"));
+    w.heard("Pause music");
+    assert(el("audio").paused);
+    w.heard("Resume music");
+    assert(!el("audio").paused);
+    w.heard("Next song");
+    assert(el("audio").src.endsWith("/file/bg2"));
     await click("[data-act=close]");
     w.heard("Turn on Lamp");
     assert(!calls.includes("device"));
@@ -150,6 +234,8 @@ async function check(host) {
     if (!host) {
       await click("[data-act=logout]");
       assert(!el("#pair").hidden);
+      assert(el("#dock").hidden);
+      assert(!audio.hasAttribute("src"));
     }
     assert.deepEqual(errors, []);
     console.log("PASS  Dashboard DOM and actions (" + (host ? "phone" : "paired browser") + ")");

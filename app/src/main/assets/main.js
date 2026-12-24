@@ -85,6 +85,7 @@ let seq = 0,
 let favorites = new Set(read("stars", [])),
   timer,
   transfer;
+const media = createPlayers();
 const hostOnly = document.querySelectorAll(".host");
 hostOnly.forEach((x) => (x.hidden = !local));
 document.querySelectorAll("[data-icon]").forEach((x) => (x.innerHTML = icon(x.dataset.icon)));
@@ -120,6 +121,7 @@ window.receive = (id, error, result) => {
   }
 };
 function unpair() {
+  media.clear();
   ++requestNum;
   closeDialog();
   $("pair").hidden = false;
@@ -184,6 +186,7 @@ async function refresh(load = false) {
       items = files;
     }
     state = next;
+    media.sync();
     $("loading").hidden = true;
     $("shell").hidden = false;
     $("pair").hidden = true;
@@ -206,6 +209,7 @@ function go(to, category) {
   if (!pages.includes(to)) return;
   page = to;
   if (category) {
+    media.resetScope();
     filter = category;
     $("query").value = "";
     limit = 60;
@@ -358,6 +362,7 @@ function library() {
   );
   if ($("sort").value === "name") list.sort((a, b) => a.name.localeCompare(b.name));
   if ($("sort").value === "size") list.sort((a, b) => b.size - a.size);
+  if (media.library(list, term)) return;
   set(
     "files",
     list.length
@@ -425,6 +430,7 @@ function apps() {
   );
 }
 function closeDialog() {
+  media.beforeClose();
   $("body")
     .querySelectorAll("video,audio")
     .forEach((m) => {
@@ -486,37 +492,7 @@ function player(f) {
     );
     return;
   }
-  const movie = f.kind === "movies",
-    tag = movie ? "video" : "audio";
-  const queue = items.filter((x) => x.kind === f.kind);
-  const next = queue[(queue.indexOf(f) + 1) % queue.length];
-  const key = "time:" + f.id;
-  modal(
-    f.name,
-    `<${tag} controls playsinline autoplay></${tag}><p id="playInfo"></p><div class="row">${download}${queue.length > 1 ? `<button class="soft" data-open="${next.id}">Next ${icon("next")}</button>` : ""}</div>`,
-    movie,
-  );
-  const media = $("body").querySelector(tag);
-  media.onloadedmetadata = () => {
-    const t = read(key, 0);
-    if (movie && t > 5 && t < media.duration - 8) media.currentTime = t;
-  };
-  let last = 0;
-  media.ontimeupdate = () => {
-    if (movie && Math.abs(media.currentTime - last) > 3) {
-      last = media.currentTime;
-      save(key, last);
-    }
-  };
-  media.onended = () => {
-    save(key, 0);
-    if (!movie && queue.length > 1 && $("body").contains(media)) player(next);
-  };
-  media.onerror = () => {
-    if ($("body").contains(media))
-      $("playInfo").textContent = "Playback unavailable. Check sharing or try MP4 (H.264/AAC) or MP3.";
-  };
-  media.src = url;
+  media.play(f);
 }
 function config(model) {
   const fields = model
@@ -596,6 +572,7 @@ async function ask(text) {
     else go("library", name === "photos" ? "images" : name);
     return;
   }
+  if (media.voice(q)) return;
   if (q.startsWith("play ")) {
     const term = q.slice(5);
     const f = items.find((f) =>
@@ -767,6 +744,7 @@ document.addEventListener("click", (e) => {
   const b = e.target.closest("button");
   if (!b) return;
   const d = b.dataset;
+  if (media.handle(d)) return;
   if (d.act) {
     e.preventDefault();
     run(() => action(d.act));
@@ -776,6 +754,7 @@ document.addEventListener("click", (e) => {
     if (favorites.has(d.star)) favorites.delete(d.star);
     else favorites.add(d.star);
     save("stars", [...favorites]);
+    media.updateStar();
     render();
   } else if (d.open) {
     const f = items.find((f) => f.id === d.open);
@@ -816,7 +795,8 @@ window.goBack = () => {
   return false;
 };
 document.addEventListener("visibilitychange", () => {
-  if (!document.hidden && state) refresh(true);
+  if (document.hidden) media.bookmark();
+  else if (state) refresh(true);
 });
 go("home");
 refresh(true);

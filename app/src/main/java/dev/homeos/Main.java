@@ -22,6 +22,9 @@ public final class Main extends Activity {
   private static final int PICK = 20, VOICE = 21, NOTICE = 22;
   private Home home;
   private WebView view;
+  private FrameLayout content;
+  private View fullscreen;
+  private WebChromeClient.CustomViewCallback onFullscreenClosed;
   private TextToSpeech speech;
   private boolean ready;
   private volatile boolean picking;
@@ -34,7 +37,7 @@ public final class Main extends Activity {
         .setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE);
     getWindow().setDecorFitsSystemWindows(false);
     view = new WebView(this);
-    FrameLayout content = new FrameLayout(this);
+    content = new FrameLayout(this);
     content.addView(view);
     content.setOnApplyWindowInsetsListener(
         (v, w) -> {
@@ -54,18 +57,52 @@ public final class Main extends Activity {
     s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
     s.setMediaPlaybackRequiresUserGesture(false);
     view.setWebViewClient(new LocalOnly());
+    view.setWebChromeClient(
+        new WebChromeClient() {
+          @Override
+          public void onShowCustomView(View video, CustomViewCallback callback) {
+            if (fullscreen != null) {
+              callback.onCustomViewHidden();
+              return;
+            }
+            fullscreen = video;
+            onFullscreenClosed = callback;
+            content.addView(video, new FrameLayout.LayoutParams(-1, -1));
+            getWindow().getInsetsController().hide(WindowInsets.Type.systemBars());
+          }
+
+          @Override
+          public void onHideCustomView() {
+            leaveFullscreen();
+          }
+        });
     view.addJavascriptInterface(new Bridge(), "Phone");
     setContentView(content);
     getOnBackInvokedDispatcher()
         .registerOnBackInvokedCallback(
             0,
-            () ->
-                view.evaluateJavascript(
-                    "window.goBack ? window.goBack() : false",
-                    v -> {
-                      if (!"true".equals(v)) moveTaskToBack(true);
-                    }));
+            () -> {
+              if (fullscreen != null) {
+                leaveFullscreen();
+                return;
+              }
+              view.evaluateJavascript(
+                  "window.goBack ? window.goBack() : false",
+                  v -> {
+                    if (!"true".equals(v)) moveTaskToBack(true);
+                  });
+            });
     view.loadUrl(ORIGIN + "/");
+  }
+
+  private void leaveFullscreen() {
+    if (fullscreen == null) return;
+    content.removeView(fullscreen);
+    fullscreen = null;
+    getWindow().getInsetsController().show(WindowInsets.Type.systemBars());
+    WebChromeClient.CustomViewCallback cb = onFullscreenClosed;
+    onFullscreenClosed = null;
+    cb.onCustomViewHidden();
   }
 
   /** No remote documents, HTML uploads, subframes or navigations get the phone bridge. */
@@ -100,7 +137,8 @@ public final class Main extends Activity {
           }
           if (path.startsWith("/file/") && !req.isForMainFrame()) {
             Item item = home.catalog().get(path.substring(6));
-            if (!Set.of("movies", "music", "images").contains(item.kind)) throw new IOException();
+            if (!Set.of("movies", "music", "images").contains(item.kind)
+                && !"text/vtt".equals(item.type)) throw new IOException();
             String range = null;
             for (Map.Entry<String, String> h : req.getRequestHeaders().entrySet())
               if ("Range".equalsIgnoreCase(h.getKey())) range = h.getValue();
@@ -321,6 +359,7 @@ public final class Main extends Activity {
 
   @Override
   protected void onDestroy() {
+    leaveFullscreen();
     if (speech != null) speech.shutdown();
     view.removeJavascriptInterface("Phone");
     view.destroy();
