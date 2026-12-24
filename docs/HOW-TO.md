@@ -9,14 +9,14 @@ For **private remote access, VPN, profiles, photo backups, file management and h
 ## 1. Install HomeOS
 
 - Update Android and Android System WebView. If using a Pixel 6a, review [Google’s battery notice](https://support.google.com/pixelphone/answer/16340779) before using it for long periods. Avoid a hot or enclosed location. If you see swelling or a temperature warning, stop using the phone and follow [Google’s temperature guidance](https://support.google.com/pixelphone/answer/15679416).
-- If upgrading from the signed 1.0 or 1.1 preview, [check the update steps](PLAYERS.md#update-and-connect). Use the signed preview supplied with this project or [build a copy yourself](DEVELOPMENT.md). The repository contains source code. No signing keys or APKs are checked in.
-- For the preview, download `HomeOS-1.3.0.apk` on the server phone. If you received a ZIP, extract it in **Files** first. Open the APK in Files and review the Android installation prompt. If Android asks for permission to install from this source, only allow it for the installer you trust and turn that permission off after installing. Keep Play Protect on.
+- If upgrading from the signed 1.0, 1.1 or 1.3.0 preview, [check the update steps](PLAYERS.md#update-and-connect). Use the signed preview supplied with this project or [build a copy yourself](DEVELOPMENT.md). The repository contains source code. No signing keys or APKs are checked in.
+- For an ARM64 phone such as the Pixel 6a, download `HomeOS-1.3.1.apk` on the server phone. If you received a ZIP, extract it in **Files** first. Open the APK in Files and review the Android installation prompt. Choose **Update** if HomeOS is already installed. If Android asks for permission to install from this source, only allow it for the installer you trust and turn that permission off after installing. Keep Play Protect on.
 - Open **HomeOS**. You should see your phone model, **Sharing off**, free space, battery percentage and battery temperature.
 
 <details>
 <summary>Verify the preview download on a computer</summary>
 
-The SHA-256 of the 1.3 preview APK is `f4439b6bf3b4c798216dbed6c0c1e6678682ef110a3c4ab71a3d815bee3adaf8`. Run `sha256sum HomeOS-1.3.0.apk` on Linux, `shasum -a 256 HomeOS-1.3.0.apk` on macOS or `Get-FileHash .\HomeOS-1.3.0.apk` in PowerShell. Compare all digits. A locally built APK will differ.
+The SHA-256 of the 1.3.1 ARM64 preview APK is `65078389189c5009be33586dc8577abde03f05d275183c65c61b4a0245fa7b0b`. Run `sha256sum HomeOS-1.3.1.apk` on Linux, `shasum -a 256 HomeOS-1.3.1.apk` on macOS or `Get-FileHash .\HomeOS-1.3.1.apk` in PowerShell. Compare all digits. A locally built APK will differ.
 
 The APK checksum verifies a download. The HTTPS fingerprint in step 3 identifies your particular phone. They are different values.
 </details>
@@ -49,10 +49,13 @@ Never forward port 8443 on the router. A guest Wi-Fi network may isolate devices
 
 ## 4. Play and transfer files
 
-**[Read the player guide](PLAYERS.md)** for updating, artwork, subtitles, playlists, queue controls and testing two clients.
+**[Read the player guide](PLAYERS.md)** for upgrading, decoder troubleshooting, photo gestures, artwork, subtitles, queue controls and testing two clients.
 
 | Task | Steps |
 | --- | --- |
+| Play a movie on the Pixel | Open **Library → Movies** and tap a poster. **⋯ → Use software decoding** retries a difficult file. Use **Audio** or **Subtitles** to change tracks. |
+| Browse pictures | Under **Library → Photos**, tap a thumbnail, swipe or use the arrows and tap **Full view**. Pinch to zoom and use **Fit** to reset. |
+| Play songs | Tap a song under **Library → Music**. Open **Queue** on a small screen to see upcoming tracks. Close **Now playing** to continue listening in the mini player. |
 | Stream | On the laptop, open **Library → Music** and select the MP3. Try **Movies** and drag the playback slider. The selected browser plays the media. |
 | Find a file | Search by name or subfolder, sort by name, size or newest, or tap the star. Favorites and movie positions stay in that app or browser profile. |
 | Upload from a laptop | Pair a Contributor, Household or Personal folder profile. On the phone, enable **Home → Browser access → Allow browser uploads**. Refresh the laptop page, tap **Upload** and select files. Check the new files in Files on the Pixel. Turn uploads off afterwards. |
@@ -60,7 +63,7 @@ Never forward port 8443 on the router. A guest Wi-Fi network may isolate devices
 | Copy large collections | Use a USB data cable and Android file transfer to copy directly into the chosen folder, then tap **Library → Refresh**. |
 | Change access | **Stop sharing → Change folder** or **Remove access**. Removing access leaves the files in place. Use **Library → All files → •••** to move, rename or trash files. See [folders, restore and QR links](REMOTE-AND-BACKUP.md#4-manage-files-and-share-a-qr-code). |
 
-**Limits.** Direct playback depends on the client’s decoder. Start with MP3 or MP4 containing H.264 video and AAC audio. If an MKV or HEVC file fails, download it for another player or convert a copy on a computer. No transcoding happens on the Pixel. Music follows the active queue. Close Now playing to keep listening. Use **Stop music** to end playback.
+The Pixel app includes LibVLC for movies. Paired browsers use their own decoders. Start with MP3 or MP4 containing H.264 video and AAC audio. If a browser cannot decode a movie, download the original for another player or try a compatible copy. The server does not transcode media. Use **Stop music** to end playback.
 
 The index covers up to 3,000 files, the root plus five subfolder levels and 250 directories. Hidden names and files of unknown size are skipped. Only known media extensions get a player. Browser uploads go into the selected root or a Personal folder, one at a time, with a 16 GiB per-file cap and a 512 MiB internal free-space reserve. Use a new name if a file exists. A failed upload may leave a `HomeOS-part-…` file after a crash. Check that no transfer is running before cleaning it up in Files. Start with internal storage because external providers differ in seeking and rename support.
 
@@ -111,7 +114,7 @@ Skip this section for media, notes, devices and built-in voice commands. For sho
    pkg install curl coreutils llama-cpp
    command -v llama-server
    cd ~
-   curl -fL https://raw.githubusercontent.com/hari8421/phone-as-a-server/feature/homeos-1.3/examples/model.sh -o model.sh
+   curl -fL https://raw.githubusercontent.com/hari8421/phone-as-a-server/fix/pixel-movie-playback/examples/model.sh -o model.sh
    cat model.sh
    bash model.sh setup
    bash model.sh key
@@ -126,12 +129,16 @@ If the package lacks `llama-server`, see [upstream Android build instructions](h
 
 ## 9. Test before relying on it
 
-- [ ] Play a small movie, seek to the middle and compare a downloaded copy with the original.
+- [ ] On the Pixel, play a movie that failed before, switch decoding mode, rotate the phone, change tracks and return with Back. Check that it resumes in the same place.
+- [ ] Try swiping between two photos, zooming, panning and exiting full view. Start music, adjust the queue and check the mini player while browsing.
+- [ ] On another device, play a small movie, seek to the middle and compare a downloaded copy with the original.
 - [ ] Lock the phone for ten minutes. Confirm another device can still open a file. Repeat with your normal charging and Wi-Fi setup.
 - [ ] Confirm a private browser window gets a pairing screen. Check that the old code fails after pairing.
 - [ ] Pair a Contributor profile, enable browser uploads, upload one small file, turn uploads off and refresh the browser. Check that the upload action disappears.
 - [ ] Stop sharing. A fresh browser request should fail. Start again and verify a new code is required.
-- [ ] Test leaving Wi-Fi. Restart sharing manually on the trusted network. Do the same after a reboot.\n- [ ] For VPN access, [test over mobile data](REMOTE-AND-BACKUP.md#recommended-setup-with-tailscale) and check that disabling the client VPN blocks new requests.\n- [ ] Revoke a session under People. Confirm the next request needs a new code. Test a small backup twice and verify the copy in Android Files.
+- [ ] Test leaving Wi-Fi. Restart sharing manually on the trusted network. Do the same after a reboot.
+- [ ] For VPN access, [test over mobile data](REMOTE-AND-BACKUP.md#recommended-setup-with-tailscale) and check that disabling the client VPN blocks new requests.
+- [ ] Revoke a session under People. Confirm the next request needs a new code. Test a small backup twice and verify the copy in Android Files.
 
 Watch battery temperature during long sessions. Stop intensive jobs if Android reports heat. New model requests are blocked at severe thermal status, but HomeOS cannot stop an already running Termux process. Back up important files independently and copy out any note you want to keep before clearing app data or uninstalling. The selected files live outside the app. The note, device list, app preferences and HTTPS identity do not.
 
@@ -143,6 +150,7 @@ Watch battery temperature during long sessions. Stop intensive jobs if Android r
 | Address times out | Use the current HTTPS address. In Wi-Fi mode, both devices must be on the same subnet, with client isolation off. For VPN mode, check [remote troubleshooting](REMOTE-AND-BACKUP.md#if-remote-access-fails). Check the Wi-Fi indicator and server notification. |
 | Warning or fingerprint mismatch | Stop before pairing. Recheck the phone address and compare the full certificate fingerprint. Reinstalling the app creates a new certificate. |
 | Code rejected | Use **Guest code** or **People → Pair** for the correct profile, enter eight digits, and enable cookies. Wait one minute after repeated errors. Restart sharing to revoke stale sessions. |
+| No picture or a codec message | On the Pixel try **⋯ → Use software decoding**. Check [movie troubleshooting](PLAYERS.md#if-a-movie-still-fails) for browser and file-access issues. |
 | Empty list or failed seek | Choose local storage again, try a smaller folder, refresh, and check the format. Some cloud documents have no stable size or seek support. |
 | Upload rejected | Check upload permission, free space, name conflicts and provider write access. Use the Files app for large transfers. |
 | Sharing stops when locked | Check Android’s battery settings for HomeOS and allow background use if appropriate. Keep notifications enabled. Android may still end the service. |

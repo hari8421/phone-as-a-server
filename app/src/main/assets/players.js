@@ -1,7 +1,7 @@
 "use strict";
 
-// A single decoder per active player, reused across library and dashboard navigation.
-// The desktop browser and the Android WebView use identical authenticated media paths.
+// Reuse the music element across dashboard navigation. On the owner phone, open
+// a movie by its catalog ID in the native player. Web clients use protected streams.
 function createPlayers() {
   Object.assign(icons, {
     pause: "M8 5v14M16 5v14",
@@ -56,7 +56,9 @@ function createPlayers() {
     shuffled = false,
     original = [],
     expanded = false;
-  let audioError = "";
+  let audioError = "",
+    nativePlayback = null;
+  const hueFor = (f) => [...f.id.slice(-12)].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 360, 155);
   $("shell").addEventListener(
     "error",
     (e) => {
@@ -109,10 +111,9 @@ function createPlayers() {
   }
   function art(f) {
     const image = cover(f);
-    let hue = 0;
-    for (const c of f.id.slice(0, 9)) hue = (hue * 31 + c.charCodeAt(0)) % 360;
+    const hue = hueFor(f);
     const fallback = f.kind === "music" ? '<i class="vinyl"></i>' : '<i class="horizon"></i>';
-    return `<span aria-hidden="true" class="cover" style="--tone:${hue}">${fallback}${image ? `<img alt="" loading="lazy" src="/file/${image.id}">` : ""}</span>`;
+    return `<span aria-hidden="true" class="cover" style="--tone:${hue}">${fallback}${image || state?.previews ? `<img alt="" decoding="async" loading="lazy" src="${image ? "/file/" + image.id : "/art/" + f.id}">` : ""}</span>`;
   }
   // Keep v1 positions. Only read storage for movie cards as they are needed.
   function history(f) {
@@ -131,6 +132,7 @@ function createPlayers() {
     const v = movieVideo,
       f = playingMovie;
     if (!v || !f || !(v.duration > 0) || !Number.isFinite(v.duration)) return;
+    if ((v.error || v.readyState === 0) && !v.currentTime && !finished) return;
     const at = finished || v.ended || v.currentTime >= v.duration - 2 ? 0 : Math.floor(v.currentTime);
     lastSaved = v.currentTime;
     const value = { at, total: v.duration, when: Date.now() };
@@ -179,14 +181,29 @@ function createPlayers() {
       <section class="shelf"><h2>${term ? "Search results" : "All movies"} <small>${list.length}</small></h2>
       <div class="movie-grid">${list.slice(0, limit).map(movieCard).join("")}</div></section></div>`;
   }
-  function startMovie(f) {
-    if (entry()) sound.pause();
-    const pos = history(f).at;
-    const sub = captions.get(keyFor(f.dir, stem(f)));
+  function nextFilm(f) {
     const related = movies
       .filter((x) => x.dir === f.dir)
       .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
-    const next = related[related.indexOf(f) + 1];
+    const n = related.findIndex((x) => x.id === f.id);
+    return n < 0 ? null : related[n + 1];
+  }
+  function startMovie(f, web = false) {
+    if (nativePlayback) return;
+    if (entry()) sound.pause();
+    if ($("modal").open) closeDialog();
+    const pos = history(f).at;
+    const next = nextFilm(f);
+    if (local && state?.nativeMovies && !web) {
+      nativePlayback = f;
+      api("playMovie", { id: f.id, resume: Math.floor(pos * 1000), next: !!next }).catch((e) => {
+        if (nativePlayback?.id !== f.id) return;
+        nativePlayback = null;
+        notice(e.message || "Could not open the movie. Refresh the library.");
+      });
+      return;
+    }
+    const sub = captions.get(keyFor(f.dir, stem(f)));
     modal(
       title(f),
       `<video controls playsinline preload="metadata" aria-label="${esc(title(f))}">${sub ? `<track kind="subtitles" srclang="und" label="Subtitles" src="/file/${sub.id}" default>` : ""}</video>
@@ -195,7 +212,9 @@ function createPlayers() {
       <button data-media="ahead10" aria-label="Forward 10 seconds">10s${icon("forward")}</button>
       <button data-media="restart">Restart</button>
       <select id="speed" aria-label="Playback speed">${[0.5, 0.75, 1, 1.25, 1.5, 2].map((rate) => `<option value="${rate}" ${rate === 1 ? "selected" : ""}>${rate}×</option>`).join("")}</select>
-      ${download(f)}</div><p id="playInfo" role="status"></p>
+      ${local && state.nativeMovies ? '<button data-media="native">Native player</button>' : ""}${download(f)}</div>
+      <div class="film-details"><span>${esc(f.name.split(".").pop().toUpperCase())} · ${size(f.size)}</span><span id="videoFormat"></span></div>
+      <p id="playInfo" role="status"></p><div id="playRecovery" hidden></div>
       ${next ? `<button class="upnext" data-media="nextFilm">${art(next)}<span><small>Next in this folder</small><b>${esc(title(next))}</b></span>${icon("skip")}</button>` : ""}`,
       true,
     );
@@ -206,7 +225,14 @@ function createPlayers() {
     lastSaved = pos;
     $("speed").onchange = (e) => (v.playbackRate = Number(e.target.value));
     v.onloadedmetadata = () => {
+      if (v !== movieVideo) return;
       if (pos > 0 && pos < v.duration - 2) v.currentTime = pos;
+      $("videoFormat").textContent = [
+        v.videoHeight ? v.videoHeight + "p" : "",
+        Number.isFinite(v.duration) ? clock(v.duration) : "",
+      ]
+        .filter(Boolean)
+        .join(" · ");
     };
     v.ontimeupdate = () => {
       if (v === movieVideo && Math.abs(v.currentTime - lastSaved) >= 4) bookmark();
@@ -217,19 +243,73 @@ function createPlayers() {
     v.onended = () => {
       if (v === movieVideo) bookmark(true);
     };
-    v.onerror = () => {
-      if (v === movieVideo)
-        $("playInfo").textContent = "Playback failed. Check your connection or try an H.264/AAC MP4.";
+    v.onerror = async () => {
+      if (v !== movieVideo) return;
+      const code = v.error?.code;
+      let reason =
+        {
+          1: "Playback was interrupted.",
+          2: "The video stream was interrupted.",
+          3: "This player could not decode the video or audio.",
+          4: "This player could not open the movie format.",
+        }[code] || "The movie could not be opened.";
+      if (!local)
+        try {
+          const response = await fetch("/file/" + f.id, { method: "HEAD" });
+          if (v !== movieVideo) return;
+          if (response.status === 401) {
+            unpair();
+            return;
+          }
+          if (!response.ok) reason = "The server could not read this file. Refresh the library.";
+        } catch {
+          reason = "Cannot reach the server. Check sharing and your Wi-Fi or VPN.";
+        }
+      if (v !== movieVideo) return;
+      $("playInfo").textContent =
+        reason +
+        (local
+          ? " Try the native player or software decoding."
+          : " You can download the original for a compatible video player.");
+      $("playRecovery").hidden = false;
+      $("playRecovery").innerHTML =
+        `<button class="glass" data-media="retryFilm">Retry</button>${local ? '<button class="lime" data-media="native">Native player</button>' : `<a class="btn lime" download href="/save/${f.id}">Download movie</a>`}`;
     };
     v.src = "/file/" + f.id;
     v.play()?.catch(() => {
       if (v === movieVideo && !v.error) $("playInfo").textContent = "Press play to start.";
     });
     v.onplay = () => {
-      if (v === movieVideo) $("playInfo").textContent = "";
+      if (v === movieVideo) {
+        $("playInfo").textContent = "";
+        $("playRecovery").hidden = true;
+      }
     };
   }
 
+  window.movieResult = (result) => {
+    const previous = nativePlayback;
+    nativePlayback = null;
+    if (!local || !previous || !state) return;
+    const f = byId.get(previous.id);
+    if (!f || (result && result.id !== f.id)) return;
+    if (!result) {
+      startMovie(f, true);
+      $("playInfo").textContent = "Native player unavailable. Trying the web player.";
+      return;
+    }
+    if (result.at >= 0 && result.total > 0) {
+      const total = result.total / 1000;
+      const at = result.at / 1000 >= total - 2 ? 0 : Math.floor(result.at / 1000);
+      const value = { at, total, when: Date.now() };
+      progress.set(f.id, value);
+      save("time:" + f.id, at);
+      save("film:" + f.id, value);
+      if (page === "library") render();
+    }
+    if (result.action === "web") startMovie(f, true);
+    if (result.action === "next" && nextFilm(f)) startMovie(nextFilm(f));
+  };
   function songRow(f) {
     const active = entry()?.id === f.id;
     return `<div class="song ${active ? "current" : ""}">
@@ -251,7 +331,7 @@ function createPlayers() {
     return `<div class="soundroom"><div class="tabs collections">
         ${chip("songs", "All songs")}${chip("liked", "Liked songs")}${lists.map((l, i) => chip(i, l.name)).join("")}
         <button data-media="listNew">${icon("plus")}Playlist</button></div>
-      <div class="album-banner">${first ? art(first) : glyph("music")}<div>
+      <div class="album-banner" style="--album:${first ? hueFor(first) : 155}">${first ? (viewSongs.length > 3 ? `<div class="album-mosaic">${viewSongs.slice(0, 4).map(art).join("")}</div>` : art(first)) : glyph("music")}<div>
       <span class="eyebrow">${selection ? "Playlist" : "Your music"} · ${viewSongs.length} track${viewSongs.length === 1 ? "" : "s"}</span>
       <h2>${esc(way)}</h2>
       <div class="row">${
@@ -261,6 +341,7 @@ function createPlayers() {
           : ""
       }
         ${selection ? `<button class="glass" data-media="listDelete">Delete playlist</button>` : ""}</div></div></div>
+      <div class="between music-section"><h2>Track list</h2>${entry() ? `<button class="link" data-media="expand">${icon("music")}Now playing</button>` : ""}</div>
       <div class="panel tracklist">${first ? viewSongs.slice(0, limit).map(songRow).join("") : `<p>No matching songs. Clear your search or choose All songs to add tracks with the three-dot menu.</p>`}</div></div>`;
   }
   function library(list, term) {
@@ -292,7 +373,7 @@ function createPlayers() {
   }
   function storeLists() {
     try {
-      localStorage.setItem("music-lists-v1", JSON.stringify(lists));
+      localStorage.setItem(storagePrefix + "music-lists-v1", JSON.stringify(lists));
     } catch {
       notice("Storage full. Changes will last for this tab only.");
     }
@@ -343,6 +424,7 @@ function createPlayers() {
   function play(f) {
     if (f.kind === "movies") return startMovie(f);
     begin(f, activePage() && viewSongs.some((t) => t.id === f.id) ? viewSongs : songs);
+    if (activePage() && !expanded) expand();
   }
   function tryPlay() {
     if (!entry()) return;
@@ -466,6 +548,7 @@ function createPlayers() {
     if (!f) return;
     dock.hidden = false;
     document.body.classList.add("with-music");
+    dock.style.setProperty("--album", hueFor(f));
     dock.innerHTML = `${scrub()}<div class="dock-inner">
       <button class="dock-title" data-media="expand" aria-label="Now playing and queue">${art(f)}<span><b>${esc(title(f))}</b><small class="artist">${esc(artist(f))}</small></span></button>
       <div class="transport">${controls()}</div>
@@ -483,14 +566,15 @@ function createPlayers() {
   function drawFull() {
     const f = entry();
     if (!expanded || !f) return;
+    $("modal").style.setProperty("--album", hueFor(f));
     $("listener").innerHTML = `<section class="playing">
       ${art(f)}
       <div class="between"><div><h2>${esc(title(f))}</h2><p>${esc(artist(f))}</p></div><span id="playingStar">${heart(f)}</span></div>
       <p class="audioWarning" role="status"></p>
       ${scrub()}<div class="between"><small class="elapsed"></small><small id="duration"></small></div>
       <div class="transport">${action("shuffle", "Shuffle", "shuffle")}${controls()}${action("repeat", "Repeat", "repeat")}</div>
-      <div class="between"><small id="playMode"></small><button class="link" data-media="stopMusic">Stop music</button></div>
-      </section><section class="upcoming"><h3>Queue</h3><div id="trackQueue"></div></section>`;
+      <div class="between"><button class="link showQueue" data-media="showQueue">${icon("queue")}Queue · ${queue.length}</button><small id="playMode"></small><button class="link" data-media="stopMusic">Stop music</button></div>
+      </section><section class="upcoming"><div class="between"><h3>Play queue</h3><button class="link showQueue" data-media="showQueue">Now playing</button></div><div id="trackQueue"></div></section>`;
     renderQueue();
     updateControls();
   }
@@ -498,6 +582,7 @@ function createPlayers() {
     if (!expanded) return;
     const start = Math.max(0, cursor - 10),
       end = Math.min(queue.length, cursor + 50);
+    document.querySelector(".playing .showQueue").innerHTML = icon("queue") + "Queue · " + queue.length;
     $("trackQueue").innerHTML =
       `<p>${cursor + 1} of ${queue.length}</p>` +
       queue
@@ -505,7 +590,7 @@ function createPlayers() {
         .map((id, i) => {
           const f = byId.get(id),
             n = i + start;
-          return `<div class="queued ${n === cursor ? "current" : ""}"><button data-media="jump" data-index="${n}"><small>${n + 1}</small>
+          return `<div class="queued ${n === cursor ? "current" : ""}"><button data-media="jump" data-index="${n}">${art(f)}
         <span><b>${esc(title(f))}</b><small>${esc(artist(f))}</small></span></button>
         ${n === cursor ? icon("music") : action("remove", "Remove from queue", "x", "", `data-index="${n}"`)}</div>`;
         })
@@ -568,7 +653,8 @@ function createPlayers() {
   };
   function beforeClose() {
     expanded = false;
-    $("modal").classList.remove("listening", "theater");
+    $("modal").classList.remove("listening", "theater", "queueView");
+    $("modal").style.removeProperty("--album");
     if (movieVideo) {
       bookmark();
       playingMovie = null;
@@ -587,6 +673,15 @@ function createPlayers() {
     if (!d.media) return false;
     const f = byId.get(d.id);
     switch (d.media) {
+      case "native":
+        if (local && playingMovie) startMovie(playingMovie);
+        break;
+      case "retryFilm":
+        if (playingMovie) startMovie(playingMovie, true);
+        break;
+      case "showQueue":
+        $("modal").classList.toggle("queueView");
+        break;
       case "back10":
         movieVideo.currentTime = Math.max(0, movieVideo.currentTime - 10);
         break;
@@ -630,6 +725,7 @@ function createPlayers() {
         shuffle();
         break;
       case "jump":
+        $("modal").classList.remove("queueView");
         startAt(Number(d.index));
         break;
       case "remove": {
@@ -676,6 +772,20 @@ function createPlayers() {
     else return false;
     return true;
   }
+  document.addEventListener("keydown", (e) => {
+    if (
+      !movieVideo ||
+      e.altKey ||
+      e.ctrlKey ||
+      e.metaKey ||
+      e.target?.matches?.("input,button,select,video")
+    )
+      return;
+    if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+      e.preventDefault();
+      handle({ media: e.key === "ArrowLeft" ? "back10" : "ahead10" });
+    }
+  });
   window.addEventListener("pagehide", () => bookmark());
   return {
     loadProfile() {

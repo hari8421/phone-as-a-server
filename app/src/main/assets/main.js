@@ -89,6 +89,7 @@ let favorites = new Set(read("stars", [])),
   timer,
   transfer;
 const media = createPlayers();
+const gallery = createGallery();
 const server = local ? createServer() : null;
 const hostOnly = document.querySelectorAll(".host");
 hostOnly.forEach((x) => (x.hidden = !local));
@@ -209,6 +210,7 @@ async function refresh(load = false) {
     }
     state = next;
     media.sync();
+    gallery.sync();
     $("loading").hidden = true;
     $("shell").hidden = false;
     $("pair").hidden = true;
@@ -417,7 +419,7 @@ function library() {
   );
   if ($("sort").value === "name") list.sort((a, b) => a.name.localeCompare(b.name));
   if ($("sort").value === "size") list.sort((a, b) => b.size - a.size);
-  if (media.library(list, term)) return;
+  if (gallery.library(list) || media.library(list, term)) return;
   set(
     "files",
     list.length
@@ -497,6 +499,7 @@ function apps() {
   );
 }
 function closeDialog() {
+  gallery.close();
   media.beforeClose();
   $("body")
     .querySelectorAll("video,audio")
@@ -529,7 +532,6 @@ function confirmAction(title, description, fn, ok = "Confirm") {
   };
 }
 function player(f) {
-  const url = "/file/" + f.id;
   const download = local
     ? ""
     : `<a class="btn soft" download href="/save/${f.id}">${icon("download")}Download</a>`;
@@ -549,7 +551,7 @@ function player(f) {
     return;
   }
   if (f.kind === "images") {
-    modal(f.name, `<img src="${url}" alt="">${download}`, true);
+    gallery.open(f);
     return;
   }
   if (!["movies", "music"].includes(f.kind)) {
@@ -816,7 +818,7 @@ document.addEventListener("click", (e) => {
     run(() => server.handle(d));
     return;
   }
-  if (media.handle(d)) return;
+  if (gallery.handle(d) || media.handle(d)) return;
   if (d.act) {
     e.preventDefault();
     run(() => action(d.act));
@@ -827,6 +829,7 @@ document.addEventListener("click", (e) => {
     else favorites.add(d.star);
     save("stars", [...favorites]);
     media.updateStar();
+    gallery.star();
     render();
   } else if (d.open) {
     const f = items.find((f) => f.id === d.open);
@@ -856,6 +859,7 @@ document.addEventListener("change", (e) => {
     });
 });
 window.goBack = () => {
+  if (gallery.back()) return true;
   if ($("modal").open) {
     closeDialog();
     return true;

@@ -95,9 +95,14 @@ async function check(host) {
     { name: "Evening.mp4", kind: "movies", id: "film2", dir: "Movies/", size: 555 },
     { name: "Timer.html", id: "timer", kind: "apps", size: 4242, dir: "" },
   ];
-  const calls = [];
+  const calls = [],
+    launches = [];
+  for (let i = 0; i < 4; i++)
+    files.push({ name: "Trip " + i + ".jpg", dir: "Photos/", id: "p" + i, kind: "images", size: 734 });
+
   function request(op, args) {
     calls.push(op);
+    if (op === "playMovie") launches.push(args);
     switch (op) {
       case "network":
         Object.assign(state, args);
@@ -178,7 +183,9 @@ async function check(host) {
   };
   try {
     // Loading into one script here keeps the same global lexical bindings as deferred scripts.
-    w.eval(read("players.js") + "\n" + read("server.js") + "\n" + read("main.js"));
+    w.eval(
+      read("gallery.js") + "\n" + read("players.js") + "\n" + read("server.js") + "\n" + read("main.js"),
+    );
     await tick();
     if (!host) {
       assert.equal(el("#pair").hidden, false);
@@ -377,6 +384,69 @@ async function check(host) {
       await click("#yes");
       assert(el("#body code").textContent.endsWith("/s/link"));
     }
+    state.previews = true;
+    state.nativeMovies = host;
+    await w.refresh(true);
+    await click("nav [data-to=library]");
+    await click("#filters [data-filter=images]");
+    assert.equal(d.querySelectorAll(".photo-tile").length, 5);
+    assert(el(".photo-tile img").src.includes("/art/"));
+    const folder = el("#directory");
+    folder.value = "Photos/";
+    folder.onchange();
+    await click(".photo-tile");
+    assert(el("#photoCount").textContent.startsWith("1 / 4"));
+    await click("[data-photo=prev]");
+    assert(el("#photoImage").src.endsWith("/file/p3"));
+    d.dispatchEvent(new w.KeyboardEvent("keydown", { key: "ArrowRight" }));
+    assert(el("#photoImage").src.endsWith("/file/p0"));
+    await click("[data-photo=next]");
+    await click("[data-photo=plus]");
+    assert.equal(el("#scaleLabel").textContent, "150%");
+    await click("[data-photo=reset]");
+    const stage = el("#photoStage");
+    stage.onpointerdown({ pointerId: 1, clientX: 220, clientY: 22, button: 0, currentTarget: stage });
+    stage.onpointerup({ pointerId: 1, clientX: 47, clientY: 26 });
+    assert(el("#photoImage").src.endsWith("/file/p2"));
+    el("#photoImage").onerror();
+    assert(el("#photoImage").src.endsWith("/photo/p2"));
+    await click("[data-photo=full]");
+    assert(el("dialog").classList.contains("immersive"));
+    assert(w.goBack());
+    assert(!el("dialog").classList.contains("immersive"));
+    assert(w.goBack());
+    assert(!el("dialog").open);
+    assert.equal(calls.includes("immersive"), host);
+    await click("#filters [data-filter=movies]");
+    await click(".movie-grid [data-open=abc]");
+    if (host) {
+      assert.equal(launches.length, 1);
+      assert.equal(launches.at(-1).id, "abc");
+      assert(!d.querySelector("video"));
+      w.movieResult({ id: "abc", at: 45000, total: 240000, action: "close" });
+      assert(el("#files").textContent.includes("0:45"));
+      await click(".movie-grid [data-open=abc]");
+      assert.equal(launches.at(-1).resume, 45000);
+      w.movieResult({ id: "abc", at: 48000, total: 240000, action: "next" });
+      await tick();
+      assert.equal(launches.at(-1).id, "film2");
+      w.movieResult({ id: "film2", at: -1, total: 0, action: "web" });
+      assert(el("video").src.endsWith("/file/film2"));
+    } else assert(!calls.includes("playMovie"));
+    Object.defineProperty(el("video"), "error", { value: { code: 3 } });
+    await el("video").onerror();
+    assert(el("#playInfo").textContent.includes("decode"));
+    assert(!el("#playRecovery").hidden);
+    if (!host) assert(el("#playRecovery a").href.includes("/save/"));
+    await click("#modal [data-act=close]");
+    await click("#filters [data-filter=music]");
+    await click(".song [data-open]");
+    assert(el("dialog").classList.contains("listening"));
+    await click("#listener .playing .showQueue");
+    assert(el("dialog").classList.contains("queueView"));
+    await click("[data-media=jump]");
+    assert(!el("dialog").classList.contains("queueView"));
+    await click("#modal [data-act=close]");
     assert.deepEqual(errors, []);
     console.log("PASS  Dashboard DOM and actions (" + (host ? "phone" : "paired browser") + ")");
   } finally {

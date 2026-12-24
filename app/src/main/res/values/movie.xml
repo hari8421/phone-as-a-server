@@ -1,0 +1,36 @@
+<resources>
+    <style name="MovieTheme" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:fontFamily">sans</item>
+        <item name="android:windowBackground">@android:color/black</item>
+        <item name="android:colorAccent">#C9F995</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="CinemaText" parent="android:style/Widget.Material.Button.Borderless">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">48dp</item>
+        <item name="android:textColor">#FFFFFF</item>
+        <item name="android:textSize">14sp</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:paddingHorizontal">12dp</item>
+        <item name="android:minWidth">48dp</item>
+        <item name="android:singleLine">true</item>
+    </style>
+    <style name="CinemaIcon">
+        <item name="android:layout_width">48dp</item>
+        <item name="android:layout_height">48dp</item>
+        <item name="android:background">?android:attr/selectableItemBackgroundBorderless</item>
+    </style>
+    <string name="cinema_back">Back to library</string>
+    <string name="cinema_options">Playback options</string>
+    <string name="cinema_skip_back">−10s</string>
+    <string name="cinema_skip_next">+10s</string>
+    <string name="cinema_audio">Audio</string>
+    <string name="cinema_subtitles">Subtitles</string>
+    <string name="cinema_speed">1×</string>
+    <string name="cinema_play">Play</string>
+    <string name="cinema_pause">Pause</string>
+    <string name="cinema_next">Next</string>
+    <string name="cinema_position">Movie position</string>
+</resources>

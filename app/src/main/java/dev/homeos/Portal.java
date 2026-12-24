@@ -16,6 +16,8 @@ final class Portal implements Closeable {
   interface Backend {
     Catalog catalog();
 
+    byte[] artwork(Item item, boolean large) throws Exception;
+
     byte[] asset(String path) throws IOException;
 
     String api(String action, JSONObject body) throws Exception;
@@ -32,6 +34,8 @@ final class Portal implements Closeable {
           "text/javascript",
           "/server.css",
           "text/css",
+          "/gallery.js",
+          "text/javascript",
           "/players.js",
           "text/javascript",
           "/players.css",
@@ -294,6 +298,14 @@ final class Portal implements Closeable {
       Item item = backend.catalog().get(path.substring(6));
       if (!profile.sees(item)) throw new Failure(404, "File unavailable.");
       stream(item, path, h, out);
+      return;
+    }
+    if (!post && (path.startsWith("/art/") || path.startsWith("/photo/"))) {
+      boolean large = path.startsWith("/photo/");
+      Item item = backend.catalog().get(path.substring(large ? 7 : 5));
+      if (!profile.sees(item) || !Playback.hasPreview(item, large))
+        throw new Failure(404, "Preview unavailable.");
+      out.bytes(200, "image/jpeg", backend.artwork(item, large));
       return;
     }
     if (path.startsWith("/api/")) {

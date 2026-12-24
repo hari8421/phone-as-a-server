@@ -1,0 +1,58 @@
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent">
+    <org.videolan.libvlc.util.VLCVideoLayout android:id="@+id/movieSurface"
+        android:layout_width="match_parent" android:layout_height="match_parent"/>
+    <View android:id="@+id/gestures" android:layout_width="match_parent" android:layout_height="match_parent"
+        android:importantForAccessibility="no"/>
+    <FrameLayout android:id="@+id/controls" android:layout_width="match_parent"
+        android:layout_height="match_parent" android:background="@drawable/player_shade">
+        <LinearLayout android:orientation="horizontal" android:layout_width="match_parent"
+            android:layout_height="64dp" android:gravity="center_vertical" android:paddingHorizontal="8dp">
+            <ImageButton android:id="@+id/leave" style="@style/CinemaIcon"
+                android:src="@drawable/movie_back" android:contentDescription="@string/cinema_back"/>
+            <TextView android:id="@+id/movieName" android:layout_width="0dp" android:layout_weight="1"
+                android:layout_height="wrap_content" android:textSize="17sp" android:fontFamily="sans-serif-medium"
+                android:paddingHorizontal="8dp" android:textColor="#FFFFFF" android:maxLines="1" android:ellipsize="end"/>
+            <ImageButton android:id="@+id/options" style="@style/CinemaIcon"
+                android:src="@drawable/movie_more" android:contentDescription="@string/cinema_options"/>
+        </LinearLayout>
+        <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:gravity="center" android:layout_gravity="center" android:orientation="horizontal">
+            <Button android:id="@+id/rewind" style="@style/CinemaText"
+                android:textSize="18sp" android:text="@string/cinema_skip_back"/>
+            <ImageButton android:id="@+id/moviePlay" android:layout_width="68dp" android:layout_height="68dp"
+                android:layout_marginHorizontal="26dp" android:background="@drawable/movie_circle"
+                android:contentDescription="@string/cinema_play" android:src="@drawable/movie_play"/>
+            <Button android:id="@+id/forward" style="@style/CinemaText"
+                android:textSize="18sp" android:text="@string/cinema_skip_next"/>
+        </LinearLayout>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="vertical" android:paddingHorizontal="12dp"
+            android:layout_gravity="bottom" android:paddingBottom="8dp">
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:orientation="horizontal" android:gravity="center_vertical" android:paddingHorizontal="6dp">
+                <TextView android:id="@+id/currentTime" android:textSize="13sp" android:textColor="#FFFFFF"
+                    android:layout_width="wrap_content" android:layout_height="wrap_content"/>
+                <SeekBar android:id="@+id/movieSeek" android:layout_height="44dp"
+                    android:layout_width="0dp" android:layout_weight="1" android:max="10000"
+                    android:progressTint="#CAF99A" android:thumbTint="#CAF99A"
+                    android:contentDescription="@string/cinema_position"/>
+                <TextView android:id="@+id/totalTime" android:textSize="13sp" android:textColor="#FFFFFF"
+                    android:layout_width="wrap_content" android:layout_height="wrap_content"/>
+            </LinearLayout>
+            <HorizontalScrollView android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:fillViewport="true" android:scrollbars="none">
+                <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:gravity="center" android:orientation="horizontal">
+                    <Button android:id="@+id/speed" style="@style/CinemaText" android:text="@string/cinema_speed"/>
+                    <Button android:id="@+id/soundTracks" style="@style/CinemaText" android:text="@string/cinema_audio"/>
+                    <Button android:id="@+id/captionTracks" style="@style/CinemaText" android:text="@string/cinema_subtitles"/>
+                    <Button android:id="@+id/nextFilm" style="@style/CinemaText" android:text="@string/cinema_next"
+                        android:textColor="#CAF99A" />
+                </LinearLayout>
+            </HorizontalScrollView>
+        </LinearLayout>
+    </FrameLayout>
+    <ProgressBar android:id="@+id/loadingMovie" android:layout_width="48dp" android:layout_height="48dp"
+        android:layout_gravity="center" android:indeterminateTint="#CAF99A"/>
+</FrameLayout>

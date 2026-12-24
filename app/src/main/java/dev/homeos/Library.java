@@ -41,6 +41,12 @@ final class Library {
             case "webm" -> "video/webm";
             case "mov" -> "video/quicktime";
             case "avi" -> "video/x-msvideo";
+            case "ts", "mts", "m2ts" -> "video/mp2t";
+            case "3gp", "3gpp" -> "video/3gpp";
+            case "mpg", "mpeg", "vob" -> "video/mpeg";
+            case "wmv" -> "video/x-ms-wmv";
+            case "flv" -> "video/x-flv";
+            case "ogv" -> "video/ogg";
             case "mp3" -> "audio/mpeg";
             case "m4a" -> "audio/mp4";
             case "aac" -> "audio/aac";
@@ -51,7 +57,8 @@ final class Library {
             case "png" -> "image/png";
             case "webp" -> "image/webp";
             case "avif" -> "image/avif";
-            case "heic", "heif" -> "image/heif";
+            case "heic" -> "image/heic";
+            case "heif" -> "image/heif";
             case "gif" -> "image/gif";
             case "vtt" -> "text/vtt";
             default -> "application/octet-stream";

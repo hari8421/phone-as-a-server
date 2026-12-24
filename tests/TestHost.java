@@ -50,6 +50,10 @@ public final class TestHost implements Portal.Backend {
     index = new Catalog(entries);
   }
 
+  public byte[] artwork(Item item, boolean large) {
+    return ("preview-" + item.name).getBytes();
+  }
+
   public byte[] asset(String path) throws IOException {
     return Files.readAllBytes(
         Path.of("app/src/main/assets" + (path.equals("/") ? "/index.html" : path)));

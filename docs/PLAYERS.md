@@ -1,55 +1,83 @@
-# Movies and music in HomeOS 1.3
+# Movies, photos and music in HomeOS 1.3.1
 
-The Pixel serves files from your chosen folder. Open **Library → Movies** or **Library → Music** in the app or in a paired browser. Each client plays the original media locally. A laptop can play a song while another phone watches a film. No extra player app, cloud login or Termux installation is required.
+[Set up your server](HOW-TO.md) · [Private access and backups](REMOTE-AND-BACKUP.md) · [Build and test](DEVELOPMENT.md)
+
+The Pixel can play files directly from the folder you selected, even with sharing off. Other devices use the same library through a paired browser. Each device has independent playback controls.
 
 ## Update and connect
 
-1. If you have the signed HomeOS 1.0 or 1.1 preview, finish uploads, stop sharing and open the signed 1.3 APK on the Pixel. Choose **Update**. It uses the same package and signing certificate with a higher version code. Keep your files backed up. If Android reports a signing conflict, stop and check the [signing notes](DEVELOPMENT.md#signing-and-upgrades) before uninstalling anything.
-2. In the Pixel app, check the shared folder. Choose or refresh it if needed. Tap **Start sharing**.
-3. On your other phone, laptop or compatible TV browser, join the same trusted Wi-Fi or [configure a private VPN](REMOTE-AND-BACKUP.md). Open the address shown on the Pixel, [verify the certificate and pair](HOW-TO.md#3-verify-the-phone-and-pair). Refresh an old tab to load the new dashboard. A TV browser must support HTTPS, cookies, the certificate check and your file formats.
-4. Open **Library**. Select **Movies** for a poster grid or **Music** for your songs. **All files** still offers the compact list with download buttons in the paired browser.
+1. Finish any uploads or backups. Keep an independent backup of important files. If you have the signed HomeOS 1.0, 1.1 or 1.3.0 preview, open `HomeOS-1.3.1.apk` in **Files** and choose **Update**. Extract it first if you received a ZIP. This ARM64 build for Android 13+ includes the movie decoder, which makes the download larger. The package name and signing certificate match the earlier previews. If Android reports a conflict, check [signing and upgrades](DEVELOPMENT.md#signing-and-upgrades) before removing anything.
+2. Open HomeOS on the Pixel, check the selected folder and tap **Library → Refresh**. Try the movie that previously failed. You can do this before starting the server.
+3. For other devices, tap **Start sharing**. Join the same trusted Wi-Fi or [configure a private VPN](REMOTE-AND-BACKUP.md). Open the address shown on the Pixel, [verify its certificate and pair](HOW-TO.md#3-verify-the-phone-and-pair). Reload old tabs and pair again if prompted. A TV browser needs HTTPS, cookies and support for the media format.
+4. Select **Library → Movies**, **Photos** or **Music**. **All files** also offers a compact list and downloads in paired browsers.
+
+## Movies on the Pixel
+
+Choose a poster or **Play movie**. The full-screen player uses the bundled LibVLC engine. You do not need to install VLC separately.
+
+- Tap once to show or hide the controls. Double-tap the left or right edge to skip ten seconds, or the middle to pause or resume. Drag the timeline to seek.
+- Use **Audio** and **Subtitles** to select available tracks. Tap **1×** to change playback speed from 0.5× to 2×. Swipe the bottom row sideways if necessary.
+- Open **⋯ → Fill screen** to crop to the display, or **Fit to screen** to keep the entire frame. **Restart movie** starts from the beginning.
+- Use Back to save your position in **Continue watching**. A completed film leaves that row. Tap the heart for **My list**. **Next** opens the next film in numeric filename order within the same folder. Number episodes to control this order.
+- Leaving the app pauses the film. Returning may require tapping Play. Starting a film pauses music on that device.
+
+### If a movie still fails
+
+| Symptom | Try this |
+| --- | --- |
+| Black picture, audio only, or a decoder error | HomeOS retries in software on a playback error or when playback starts without video output. You can also tap **⋯ → Use software decoding**. If it says **Use automatic decoding**, software mode is already active. |
+| Choppy playback or a warm phone | Switch back to automatic decoding. Software decoding uses more CPU. Try a lower-resolution copy if needed. |
+| Silent picture | Check the media volume and select another track under **Audio**. |
+| File cannot be read or seeking fails | Refresh the library. If the file changed or lives on a cloud drive, copy it to the selected local folder, check the size and refresh again. |
+| Still cannot play | Try **⋯ → Open in another player** or **Try web player**. The same choices are available on a decode error. Opening another player grants it read access to this movie. |
+| Only a paired browser fails | That browser decodes the original file. Try the download option with a compatible player or use a separate MP4 copy with H.264 video and AAC audio. If the session expired, pair again. |
+
+For a useful bug report, include the exact message, the file extension, whether audio or video worked, and the codec and resolution shown under **⋯ → Media info** if available. You can leave out the filename and the movie itself. A container like MKV can carry several different codecs. Damaged and protected files may not play. HomeOS does not transcode remote streams.
+
+## Photos
+
+1. Select **Library → Photos**. Narrow the grid by folder or search and choose a sort order. Tap any thumbnail.
+2. Tap the **‹** or **›** buttons, swipe left or right at the fitted size, or select a nearby thumbnail in the filmstrip. Navigation follows your filtered results and wraps at either end.
+3. Tap **Full view** or tap the image once to hide the controls. Tap again to bring them back. On the Pixel, Back leaves full view first, then closes the viewer. Some browsers keep their system bars visible.
+4. Double-tap or pinch to zoom. Drag to pan while zoomed. Use **Fit** to restore the whole image. Tap the heart to favorite it.
+5. On a keyboard use **←** and **→**, **+** and **−**, **0** for Fit and **F** for full view. The mouse wheel also zooms.
+
+The grid loads thumbnails on demand. If the original image cannot be displayed, HomeOS tries a JPEG preview with a maximum long edge of 2,560 pixels. The saved original is unchanged. If no preview is available, use **All files** in the paired browser to download the original.
+
+## Music
+
+- Choose a track, **Play** or **Shuffle**. **Now playing** shows the cover, title, artist, progress and playback controls. The displayed tracks, playlist or search results form your initial queue.
+- Tap the heart to add a song to **Liked songs**. Use the queue-plus button to play a song next. The three-dot menu adds a track to a new or existing playlist. Deleting a playlist leaves the files in place.
+- Tap **Queue** to see upcoming songs on a phone. Wider screens show the queue alongside the player. Jump to a song, remove a queued track, shuffle or cycle repeat through off, all and one. Large queues show a window around the current song.
+- Close **Now playing** to keep listening while browsing. Tap the bottom bar’s title to expand it again. **Stop music** or the bar’s × ends playback. Reloading the page or signing out clears the queue.
+- With a song active, try **Assistant** commands such as “Pause music”, “Resume music”, “Next song” or “Previous song”.
 
 ## Name your files
 
-For the best results, organize your own media like this. All paths below are inside your shared folder. You can play a movie or song with no additional artwork or subtitle files.
+Optional artwork and subtitle files go beside the media. These examples are relative to the folder you chose on the Pixel.
 
 | File | Purpose |
 | --- | --- |
-| `Movies/Coast/Coast.mp4` | Movie or episode |
+| `Movies/Coast/Coast.mkv` | Movie or episode |
 | `Movies/Coast/Coast.jpg` | Artwork for this title |
-| `Movies/Coast/Coast.vtt` | Matching WebVTT subtitles |
-| `Movies/Coast/poster.jpg` | Fallback poster for videos in this folder |
+| `Movies/Coast/Coast.vtt` | WebVTT subtitles on the Pixel and in supported browsers |
+| `Movies/Coast/Coast.srt` | Alternative subtitles for the Pixel player |
+| `Movies/Coast/poster.jpg` | Shared poster for videos in this folder |
 | `Music/Evening/Artist - Track.mp3` | Artist and title from the filename |
 | `Music/Evening/Artist - Track.jpg` | Artwork for one song |
 | `Music/Evening/cover.jpg` | Shared album art for this folder |
 
-Use JPG, PNG or WebP images up to 2 MiB each. Each player first looks for artwork with the same base name as the media, then the folder image. It draws a fallback if neither exists. Keep images small for faster loading. Subtitle files must be WebVTT, up to 2 MiB and in the same folder with the same base name as the video. No artwork, music or catalogs are downloaded from streaming services.
-
-## Movies
-
-- Choose **Play movie** or a poster. The browser or Android WebView supplies play, pause, timeline, audio and supported fullscreen controls. Use the extra buttons to jump ten seconds in either direction, restart or choose a speed from 0.5× through 2×.
-- Select the heart to save a film to **My list**. See **Favorites** for all saved files.
-- Close a partly watched video to see it under **Continue watching**. Finished videos leave this row. Open the video and choose **Restart** to clear its position.
-- When available, **Next in this folder** uses numeric filename order. Number episodes within one folder. Playback does not start the next video automatically.
-- Choose MP4 with H.264 video and AAC audio for a first test. If playback fails, try a compatible copy. The Pixel does not transcode.
-
-## Music
-
-- Choose a track or tap **Play** or **Shuffle**. The current list, playlist or search result determines the initial queue. The heart adds a song to **Liked songs**. The queue-plus icon moves a song immediately after the current one.
-- Open a song’s three-dot menu to add it to a new or existing playlist. Select a playlist above the track list to play its songs. Deleting a playlist leaves the files alone.
-- Tap the song title in the bottom bar to open **Now playing**. Seek, pause, change tracks, shuffle, cycle repeat through off, all and one, or remove songs from the queue. The queue shows a window around the current song for large collections.
-- Close **Now playing** to keep listening while you browse HomeOS. Use **Stop music** or the bottom bar’s × to clear playback. Starting video pauses music on that device. Reloading the page or signing out ends its queue.
-- With a track active, try **Assistant** commands such as “Pause music”, “Resume music”, “Next song”, “Previous song” or “Stop music”.
+Use JPG, PNG or WebP artwork and keep each image and subtitle file at or below 2 MiB. If both matching subtitle files exist, the Pixel selects the VTT file first. A matching image takes priority over the folder image. Otherwise the Pixel tries to extract a video frame or embedded album cover. If that fails, the dashboard draws a placeholder. No external artwork service is needed.
 
 ## What is shared
 
-Each browser sees the library and artwork permitted by its profile. Backup only sessions cannot play files. Playlists, favorites and movie positions stay in the current app or browser profile. Profile storage in browsers is separate in 1.3. Old unscoped 1.1 browser history is not imported. History does not sync. A different browser, cleared site storage or a changed server address can have different history. Browser data can remain after signing out. Use a private window on borrowed devices.
+Each browser sees the files and previews permitted by its profile. Backup only sessions cannot play files. Favorites, playlists and movie positions stay in the app or browser profile where you saved them. They do not sync. A different browser, cleared site storage or a changed server address can give you a separate history. Use a private window on borrowed devices because browser data can remain after signing out.
 
-Playback is independent, with no synchronized watch party, casting or control of other players. Background and locked-screen playback depends on the browser and Android. Keep the player open during your first test. Performance depends on Wi-Fi throughput, file bitrate, device codecs and available server resources.
+Playback on other clients is independent. Music and browser video depend on the device’s web media support. Locked-screen and background behavior varies. The server sends the original bytes and does not synchronize devices or cast a screen.
 
 ## Quick two-device test
 
-1. On device A, play a movie for 30 seconds. Seek ahead, close it and check **Continue watching**.
-2. On the Pixel, select **Guest code**. Pair device B and play a song. Open **Home** and check that the music bar stays visible.
-3. Resume the movie on A. Verify that pausing it leaves the music on B alone.
-4. Sign out of A. On B, select the next track. Stop sharing on the Pixel and check that new requests on both clients fail after any buffered media runs out.
+1. Play a film on the Pixel for 30 seconds. Seek, exit with Back and check **Continue watching**. Reopen the film and confirm it resumes.
+2. Pair a second device and play a song. Open **Home** and check that the music bar stays visible.
+3. Resume the movie on the Pixel. Verify that pausing it leaves music on the second device alone.
+4. On the second device, open a photo and try both arrows and full view. Sign out and confirm a fresh library request requires pairing.

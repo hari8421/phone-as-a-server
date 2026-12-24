@@ -7,12 +7,14 @@
 Use JDK 17 or 21, the Android SDK Platform 36 and Build Tools 35.0.0. The Gradle wrapper selects Gradle 8.14.3. The Android Gradle Plugin is 8.13.0. Minimum Android API is 33, target is 36. Set `ANDROID_HOME` or use Android Studio’s local SDK location. No Android NDK or Node install is needed to build.
 
 ```sh
-git clone --branch feature/homeos-1.3 https://github.com/hari8421/phone-as-a-server.git
+git clone --branch fix/pixel-movie-playback https://github.com/hari8421/phone-as-a-server.git
 cd phone-as-a-server
 ./gradlew assembleDebug lintDebug
 ```
 
 On Windows, use `.\gradlew.bat assembleDebug lintDebug`. The first build downloads the Gradle distribution and build dependencies, including [ZXing Core 3.5.3](https://github.com/zxing/zxing) for local QR generation. Its [Apache 2.0 license](../app/src/main/assets/zxing-license.txt) is bundled in the APK. Install `app/build/outputs/apk/debug/app-debug.apk` on a test phone, or use Android Studio’s Run button. If USB debugging is already configured, `adb install -r app/build/outputs/apk/debug/app-debug.apk` updates a compatible debug install.
+
+The standard build includes the ABIs shipped in the LibVLC Android archive. For a smaller release targeting an ARM64 phone like the Pixel 6a, use `./gradlew -PhomeosAbi=arm64-v8a assembleRelease lintRelease`. Omit the property for a multi-ABI build. The app uses prebuilt native libraries, and Gradle resolves AndroidX and the AAR through the configured repositories.
 
 ## Signing and upgrades
 
@@ -36,6 +38,8 @@ export JSON_JAR="$PWD/build/test-tools/json.jar"
 bash tests/check.sh
 ```
 
+To exercise real file formats, install FFmpeg with libx264, libx265 and libvpx-vp9. Run `TEST_CLIPS=1 bash tests/check.sh`. It creates silent test patterns, uploads them over loopback HTTPS, retrieves disjoint ranges, compares the reassembled bytes and decodes them with desktop FFmpeg. This tests the server transport independently of the Android decoder.
+
 For dashboard unit tests, install Node 20+ and the test-only DOM library in a build directory.
 
 ```sh
@@ -57,6 +61,8 @@ The DOM tests simulate the Android bridge and browser RPC replies. They do not r
 | [Home](../app/src/main/java/dev/homeos/Home.java) and [Actions](../app/src/main/java/dev/homeos/Actions.java) | Shared note revisions, status, allowlisted device actions and loopback-only model requests. |
 | [Backup](../app/src/main/java/dev/homeos/Backup.java), [BackupJob](../app/src/main/java/dev/homeos/BackupJob.java) and [BackupTransport](../app/src/main/java/dev/homeos/BackupTransport.java) | Read-only sender tree, scheduled unmetered photo copies, explicit certificate verification and a separate upload-only grant. |
 | [Server tab](../app/src/main/assets/server.js) and [Health](../app/src/main/java/dev/homeos/Health.java) | Owner-only administration, folder actions, profiles, session revocation, QR sharing and in-memory metrics. |
+| [MovieActivity](../app/src/main/java/dev/homeos/MovieActivity.java) and [Playback](../app/src/main/java/dev/homeos/Playback.java) | Private native movie player, track selection, decoding fallback, caption matching, seeking and resume rules. |
+| [Artwork](../app/src/main/java/dev/homeos/Artwork.java) and [gallery.js](../app/src/main/assets/gallery.js) | On-demand image previews, video frames, album art and full-screen navigation. |
 | [Dashboard](../app/src/main/assets/main.js) | Same interface on phone and browser. Native bridge for local actions and HTTPS calls for remote actions. |
 
 The server is deliberately small and suitable for a few trusted clients. It accepts a subset of HTTP, uses a 12-second socket read timeout, streams files directly and does no transcoding. One upload and one model request can run at a time. The UI polls when visible. Library metadata is refreshed after uploads, phone startup or an explicit scan. Read-only folder access works for playback when the provider supports seeking. Uploads need create and rename support.
@@ -79,16 +85,30 @@ The server is deliberately small and suitable for a few trusted clients. It acce
 
 ## Player implementation
 
-[players.js](../app/src/main/assets/players.js) and [players.css](../app/src/main/assets/players.css) are bundled in the APK and served from the same asset allowlist as the dashboard. The phone WebView and paired browsers can request the same indexed media and WebVTT files. The video player uses the platform decoder and native controls. Music reuses one audio element outside the dialog, so dashboard navigation preserves the active decoder. A WebChromeClient provides fullscreen support on Android. No additional permissions are needed.
+The local dashboard uses [players.js](../app/src/main/assets/players.js) to send an indexed movie ID, a resume time in milliseconds and a flag for the next episode. Main validates the catalog entry and resolves the document URI. The unexported MovieActivity runs in `:cinema` and reads a file descriptor from Android storage. It does not need a network listener or a copy of the movie. It accepts a matching WebVTT or SRT file of up to 2 MiB and deletes the temporary caption copy when the session ends.
 
-Each client keeps its own local playlists, liked songs and movie positions. It drops playback on logout. The server never receives the private playlist names. Images and captions come from the selected shared folder. Browser storage is local to an origin. The music queue is transient.
+LibVLC starts in automatic mode. A decoder error, a 20-second playback startup timeout after the play call or ten seconds of playback without a video output triggers one retry in software. An explicit user action can grant a chosen external viewer temporary read access to that movie. The player returns the position, duration and requested action to Main. The dashboard stores seconds for compatibility with older bookmarks. A failed open should leave an existing bookmark intact.
+
+The browser player and the optional web fallback use HTML video, WebVTT and byte ranges. Music reuses an audio element outside the modal. Playlists, liked songs and resume positions are local to the active client profile. Signing out stops playback. A client’s queue lives only for the current dashboard session.
+
+The server checks each profile before serving `/art/{id}` or `/photo/{id}`. The Android preview generator limits work to two concurrent decodes, keeps up to 10 MiB of compressed previews in memory and pauses new work at severe thermal status. The photo grid uses reduced images. The viewer requests the original and falls back to a scaled JPEG when needed.
+
+### LibVLC source and license
+
+HomeOS uses VideoLAN’s unmodified [LibVLC Android 3.7.8 archive](https://repo.maven.apache.org/maven2/org/videolan/android/libvlc-all/3.7.8/) under the [GNU Lesser General Public License 2.1](../app/src/main/assets/libvlc-license.txt). The license is included in the APK. The archive’s SHA-256 is `ee3392ee90b8dc36bee683191aed1c77a250e8329b8688630d05f8f9486ed726`.
+
+- [Java sources](https://repo.maven.apache.org/maven2/org/videolan/android/libvlc-all/3.7.8/libvlc-all-3.7.8-sources.jar)
+- [Android bindings and build scripts at revision 0c32e70](https://code.videolan.org/videolan/libvlcjni/-/tree/0c32e70)
+- [VLC source at revision 9a9dea46d6](https://code.videolan.org/videolan/vlc/-/tree/9a9dea46d6)
+
+To link your own compatible build, follow VideoLAN’s Android build instructions at the binding revision, place your replacement AAR in `app/libs/` and change the LibVLC dependency in [app/build.gradle](../app/build.gradle) to `implementation files('libs/libvlc-all.aar')`. Keep the AndroidX dependencies and JNI keep rules, rebuild and sign with your own key. Use a separate test installation when the key differs.
 
 ## Preview verification
 
-The 1.3 preview APK passed release assembly, alignment, signature, manifest, asset integrity and ZIP checks. Release lint reported zero errors and five warnings. One flags JavaScript in the bundled owner dashboard. One flags the custom trust manager used for pairing a self-signed server by fingerprint. Three concern usable space checks, which exclude potentially reclaimable app caches.
+The 1.3.1 ARM64 release passed assembly, signing, alignment, manifest, native library, asset and ZIP checks. Release lint reported zero errors and ten warnings. These cover dependency updates, the ARM64-only preview, the WebView bridge, backup trust handling, storage checks, a layout optimization and gesture accessibility. The gesture detector forwards confirmed taps to `performClick()`.
 
-The loopback harness tests actual TLS requests, pairing, origin checks, expiry, rate limits, trusted sessions, cross-profile denials, QR links, uploads, protected captions and concurrent media ranges. It exercises a pinned photo transfer, wrong fingerprint rejection and revoked sender rejection. Network eligibility is tested as policy logic with synthetic addresses.
+The loopback harness tests actual TLS requests, pairing, origin checks, expiry, rate limits, trusted sessions, cross-profile preview denials, QR links, uploads, protected captions and concurrent media ranges. It exercises a pinned photo transfer, wrong fingerprint rejection and revoked sender rejection. Network eligibility is tested with synthetic addresses. The optional format tests passed for H.264 MP4, HEVC MKV and VP9 WebM.
 
-Dashboard DOM tests simulate both UI modes, network settings, profile creation, revoke, backup verification, file controls, player state, playlists, seeking, voice commands and logout. They do not decode media or inspect rendered pixels.
+The dashboard tests simulate the Android bridge and paired browser requests. They cover movie launch and resume, browser recovery, gallery navigation, zoom and full view, music queue and playlists, file controls, profile changes, backup verification, voice commands and logout. Chromium layout checks used phone and desktop viewports and mocked media and Android controls.
 
-A real Pixel and second device are still needed to validate Android Keystore, storage providers, notifications, screen-off operation, scheduled backups, VPN routing, reboot recovery, file transfers, device webhooks and the optional Termux model. Run the [device checklist](HOW-TO.md#9-test-before-relying-on-it) and [mobile-data check](REMOTE-AND-BACKUP.md#recommended-setup-with-tailscale).
+A physical Pixel and a second device are still needed for end-to-end testing of native video and audio, subtitle rendering, Android storage, backup jobs, interruption handling, VPN routing, device controls and the optional Termux model. Run the [device checklist](HOW-TO.md#9-test-before-relying-on-it) and [mobile-data check](REMOTE-AND-BACKUP.md#recommended-setup-with-tailscale).

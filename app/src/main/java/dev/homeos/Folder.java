@@ -166,6 +166,21 @@ final class Folder {
     }
   }
 
+  // Local owner only. Never accept a filesystem path or an arbitrary URI from JavaScript.
+  Uri document(Item item) throws Failure {
+    synchronized (scanLock) {
+      Uri uri = locations.get(item.id);
+      Item current = index.get(item.id);
+      if (uri == null
+          || !ContentResolver.SCHEME_CONTENT.equals(uri.getScheme())
+          || current.size != item.size
+          || current.modified != item.modified
+          || !current.name.equals(item.name))
+        throw new Failure(404, "File changed. Refresh the library.");
+      return uri;
+    }
+  }
+
   private InputStream open(Uri uri, long offset, long expected) throws IOException {
     ParcelFileDescriptor fd = resolver.openFileDescriptor(uri, "r");
     if (fd == null) throw new IOException();

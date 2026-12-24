@@ -17,6 +17,7 @@ public final class Home extends Application implements Portal.Backend {
   Folder folder;
   Actions actions;
   Health health;
+  Artwork artwork;
   Pairing pairing;
   Backup backup;
   volatile boolean service, stopping;
@@ -89,6 +90,7 @@ public final class Home extends Application implements Portal.Backend {
   @Override
   public void onCreate() {
     super.onCreate();
+    if (!getPackageName().equals(getProcessName())) return;
     prefs = getSharedPreferences("home", MODE_PRIVATE);
     health = new Health(this);
     pairing =
@@ -107,8 +109,14 @@ public final class Home extends Application implements Portal.Backend {
     if (!armed()) pairing.clear();
     backup = new Backup(this);
     folder = new Folder(this, prefs);
+    artwork = new Artwork(this);
     actions = new Actions(this, prefs);
     jobs.execute(folder::scan);
+  }
+
+  @Override
+  public byte[] artwork(Item item, boolean large) throws Exception {
+    return artwork.get(item, large);
   }
 
   @Override
@@ -181,6 +189,7 @@ public final class Home extends Application implements Portal.Backend {
             .put("name", Build.MODEL)
             .put("folder", folder.name)
             .put("catalog", System.identityHashCode(folder.index))
+            .put("previews", true)
             .put("online", p != null)
             .put("modeName", modeName())
             .put("service", service)
@@ -207,6 +216,7 @@ public final class Home extends Application implements Portal.Backend {
         if (!root.isEmpty()) item.put("bytes", library.personalBytes.getOrDefault(root, 0L));
       }
       state
+          .put("nativeMovies", true)
           .put("address", p == null ? "" : "https://" + p.authority)
           .put("fingerprint", fingerprint)
           .put("code", p == null ? "" : p.pairing.code())

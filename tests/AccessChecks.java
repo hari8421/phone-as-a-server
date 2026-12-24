@@ -14,6 +14,29 @@ final class AccessChecks {
   }
 
   static void run() throws Exception {
+    Item feature = new Item("1", "Movie.MKV", "Trip/", 5000000, 0, null);
+    Item alt = new Item("2", "Movie.srt", "Trip/", 600, 0, null);
+    Item sibling = new Item("3", "Movie.vtt", "Other/", 500, 0, null);
+    Item track = new Item("4", "movie.VTT", "Trip/", 900, 0, null);
+    Item huge = new Item("5", "Movie.vtt", "Trip/", 3100000, 0, null);
+    Catalog gallery = new Catalog(List.of(feature, alt, sibling, huge));
+    require(Playback.movie(gallery, "1") == feature);
+    require(Playback.caption(gallery, feature) == alt);
+    require(Playback.caption(new Catalog(List.of(alt, track)), feature) == track);
+    require(Playback.caption(new Catalog(List.of(huge, sibling)), feature) == null);
+    require(Playback.time(7234000).equals("2:00:34") && Playback.time(340000).equals("5:40"));
+    require(Playback.seek(-5, 60000) == 0 && Playback.seek(90000, 60000) == 59999);
+    require(Playback.resume(59000, 60000) == 0 && Playback.resume(52500, 60000) == 52500);
+    require(
+        Playback.hasPreview(feature, false)
+            && !Playback.hasPreview(feature, true)
+            && !Playback.hasPreview(alt, false));
+    try {
+      Playback.movie(gallery, "2");
+      throw new AssertionError("Non-movie accepted");
+    } catch (Failure e) {
+      require(e.status == 400);
+    }
     byte[] original = new byte[65003];
     original[63002] = 7;
     require(

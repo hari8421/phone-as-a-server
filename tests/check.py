@@ -32,7 +32,7 @@ try:
         return r, data
 
     call('GET','/',200)
-    for asset in ('/players.js','/players.css','/server.js','/server.css'):
+    for asset in ('/gallery.js','/players.js','/players.css','/server.js','/server.css'):
         assert call('GET', asset, 200)[1] == Path('app/src/main/assets'+asset).read_bytes()
     call('GET','/api/state',401)
     call('GET','/file/dGVzdC5tcDQ',401)
@@ -49,6 +49,12 @@ try:
     call('POST','/api/configure',404,'{}')
     listing = json.loads(call('GET','/api/library',200)[1])
     path = '/file/'+listing[0]['id']
+    poster='/art/'+listing[0]['id']
+    call('GET',poster,401,headers={'Cookie':''})
+    assert call('GET',poster,200)[1]==b'preview-test.mp4'
+    call('GET','/photo/'+listing[0]['id'],404)
+    call('GET','/art/'+listing[1]['id'],404)
+    call('POST','/api/playMovie',404,'{}')
     r, data = call('HEAD',path,200)
     assert not data and int(r.getheader('Content-Length')) == len(content)
     assert call('GET',path,200)[1] == content
@@ -124,6 +130,12 @@ try:
     assert 'attachment' in call('HEAD',link,200,headers=anon)[0].getheader('Content-Disposition')
     assert command('x')=='ok'
     call('GET',link,404,headers=anon)
+    call('POST','/upload',201,b'preview',{**personal,'X-Name':'photo.jpg'})
+    photo_id=next(x['id'] for x in json.loads(call('GET','/api/library',200,headers=personal)[1]) if x['name']=='photo.jpg')
+    for prefix in ['/art/','/photo/']:
+        call('GET',prefix+photo_id,200,headers=personal)
+        call('GET',prefix+photo_id,404,headers=family)
+        call('GET',prefix+photo_id,404,headers=guest)
     assert command('t')=='ok'
     assert any(f.read_bytes()==b'photo' for f in folder.glob('HomeOS-user-*/image.jpeg'))
     assert b'image.jpeg' not in call('GET','/api/library',200,headers=family)[1]
@@ -134,6 +146,25 @@ try:
     call('POST','/backup',400,b'abc',{'Authorization':'Bearer '+token,'X-Name':'text.txt'})
     call('POST','/backup',401,b'abc',{'X-Name':'image.png'})
     print('PASS  Profile isolation, download-only QR links, VPN policy, trusted access and pinned photo backup')
+    if os.environ.get("TEST_CLIPS")=="1":
+        # Silent synthetic test patterns only. Check the delivered bytes with a desktop decoder.
+        for ext,encoder,extra in [('mp4','libx264',['-movflags','+faststart']),
+            ('mkv','libx265',['-x265-params','log-level=error:pools=none:frame-threads=1']),
+            ('webm','libvpx-vp9',['-deadline','realtime'])]:
+            name='clip.'+ext
+            source=scratch/name
+            subprocess.run(['ffmpeg','-v','error','-f','lavfi','-i','testsrc2=size=320x180:rate=12',
+                '-t','2','-an','-c:v',encoder,'-threads','1',*extra,str(source)],check=True)
+            call('POST','/upload',201,source.read_bytes(),{'X-Name':name})
+            clip=next(x for x in json.loads(call('GET','/api/library',200)[1]) if x['name']==name)
+            assert clip['kind']=='movies'
+            medium='/file/'+clip['id']
+            start=call('GET',medium,206,headers={'Range':'bytes=0-4095'})[1]
+            rest=call('GET',medium,206,headers={'Range':'bytes=4096-'})[1]
+            assert start+rest==source.read_bytes()
+            subprocess.run(['ffmpeg','-v','error','-xerror','-i','pipe:0','-f','null','-'],
+                input=start+rest,check=True)
+        print('PASS  H.264 MP4, HEVC MKV and VP9 WebM uploads, ranged reads and desktop decoding')
     call('POST','/logout',200,'{}')
     call('GET',cap,200,headers={'Cookie':second})
     call('POST','/logout',200,'{}',{'Cookie':second})

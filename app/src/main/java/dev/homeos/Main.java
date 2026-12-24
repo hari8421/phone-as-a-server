@@ -15,18 +15,19 @@ import android.webkit.*;
 import android.widget.FrameLayout;
 import java.io.*;
 import java.util.*;
+import java.util.concurrent.Executor;
 import org.json.*;
 
 public final class Main extends Activity {
   private static final String ORIGIN = "https://appassets.androidplatform.net";
-  private static final int SOURCE = 23, PICK = 20, VOICE = 21, NOTICE = 22;
+  private static final int MOVIE = 24, SOURCE = 23, PICK = 20, VOICE = 21, NOTICE = 22;
   private Home home;
   private WebView view;
   private FrameLayout content;
   private View fullscreen;
   private WebChromeClient.CustomViewCallback onFullscreenClosed;
   private TextToSpeech speech;
-  private boolean ready;
+  private boolean ready, movieOpen, immersive;
   private volatile boolean picking;
 
   @Override
@@ -135,6 +136,19 @@ public final class Main extends Activity {
                 headers,
                 new ByteArrayInputStream(home.asset(path)));
           }
+          if (!req.isForMainFrame() && (path.startsWith("/art/") || path.startsWith("/photo/"))) {
+            boolean large = path.startsWith("/photo/");
+            Item item = home.catalog().get(path.substring(large ? 7 : 5));
+            if (!Playback.hasPreview(item, large)) throw new IOException();
+            byte[] bytes = home.artwork(item, large);
+            return new WebResourceResponse(
+                "image/jpeg",
+                null,
+                200,
+                "OK",
+                Map.of("Cache-Control", "no-store"),
+                new ByteArrayInputStream(bytes));
+          }
           if (path.startsWith("/file/") && !req.isForMainFrame()) {
             Item item = home.catalog().get(path.substring(6));
             if (!Set.of("movies", "music", "images").contains(item.kind)
@@ -185,7 +199,9 @@ public final class Main extends Activity {
     @JavascriptInterface
     public void request(int id, String op, String data) {
       if (data == null || data.length() > 32768) return;
-      home.jobs.execute(
+      // Preserve the order of enter/exit full view even during a slow catalog scan.
+      Executor dispatch = "immersive".equals(op) ? Main.this::runOnUiThread : home.jobs;
+      dispatch.execute(
           () -> {
             try {
               String result = local(op, new JSONObject(data));
@@ -205,6 +221,49 @@ public final class Main extends Activity {
     switch (op) {
       case "state":
         return home.state(true).toString();
+      case "playMovie":
+        {
+          Catalog catalog = home.catalog();
+          Item movie = Playback.movie(catalog, args.getString("id"));
+          Intent open =
+              new Intent(this, MovieActivity.class)
+                  .setDataAndType(home.folder.document(movie), movie.type)
+                  .putExtra("id", movie.id)
+                  .putExtra("name", movie.name)
+                  .putExtra("size", movie.size)
+                  .putExtra("resume", Math.max(0L, args.optLong("resume")))
+                  .putExtra("next", args.optBoolean("next"));
+          Item caption = Playback.caption(catalog, movie);
+          if (caption != null)
+            open.putExtra("caption", home.folder.document(caption))
+                .putExtra("captionName", caption.name);
+          runOnUiThread(
+              () -> {
+                if (movieOpen || isFinishing() || isDestroyed()) return;
+                try {
+                  movieOpen = true;
+                  startActivityForResult(open, MOVIE);
+                } catch (RuntimeException failure) {
+                  movieOpen = false;
+                  js("window.movieResult?.(null)");
+                }
+              });
+          break;
+        }
+      case "immersive":
+        {
+          boolean enabled = args.optBoolean("value");
+          runOnUiThread(
+              () -> {
+                immersive = enabled;
+                WindowInsetsController bars = getWindow().getInsetsController();
+                bars.setSystemBarsBehavior(
+                    WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+                if (enabled) bars.hide(WindowInsets.Type.systemBars());
+                else if (fullscreen == null) bars.show(WindowInsets.Type.systemBars());
+              });
+          break;
+        }
       case "start":
         synchronized (home) {
           if (home.service || home.portal != null || home.starting || picking)
@@ -432,7 +491,23 @@ public final class Main extends Activity {
   @Override
   protected void onActivityResult(int req, int result, Intent data) {
     super.onActivityResult(req, result, data);
-    if (req == SOURCE && result == RESULT_OK && data != null && data.getData() != null) {
+    if (req == MOVIE) {
+      movieOpen = false;
+      String payload = "null";
+      if (result == RESULT_OK && data != null) {
+        try {
+          payload =
+              new JSONObject()
+                  .put("id", data.getStringExtra("id"))
+                  .put("at", data.getLongExtra("at", -1))
+                  .put("total", data.getLongExtra("total", 0))
+                  .put("action", data.getStringExtra("action"))
+                  .toString();
+        } catch (JSONException ignored) {
+        }
+      }
+      js("window.movieResult?.(" + payload + ")");
+    } else if (req == SOURCE && result == RESULT_OK && data != null && data.getData() != null) {
       home.jobs.execute(
           () -> {
             try {
@@ -482,6 +557,7 @@ public final class Main extends Activity {
   @Override
   protected void onResume() {
     super.onResume();
+    if (immersive) getWindow().getInsetsController().hide(WindowInsets.Type.systemBars());
     js("window.refresh?.(true)");
   }
 
