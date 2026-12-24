@@ -32,7 +32,7 @@ try:
         return r, data
 
     call('GET','/',200)
-    for asset in ('/players.js','/players.css'):
+    for asset in ('/players.js','/players.css','/server.js','/server.css'):
         assert call('GET', asset, 200)[1] == Path('app/src/main/assets'+asset).read_bytes()
     call('GET','/api/state',401)
     call('GET','/file/dGVzdC5tcDQ',401)
@@ -84,13 +84,63 @@ try:
                               {'Cookie':second,'Range':'bytes=128-524287'})
         assert movie.result()[1]==content[150001:720001]
         assert music.result()[1]==content[128:524288]
+    def command(char):
+        server.stdin.write(char)
+        server.stdin.flush()
+        return server.stdout.readline().strip()
+
+    def pair(char):
+        body=json.dumps({'code':command(char)})
+        result=call('POST','/pair',200,body,{'Cookie':''})[0].getheader('Set-Cookie')
+        assert "Max-Age=2592000" in result
+        return {'Cookie':result.split(';')[0]}
+
+    guest={'Cookie':second}
+    state=json.loads(call('GET','/api/state',200,headers=guest)[1])
+    assert state['role']=='viewer' and not state['uploads'] and not state['devices'] and 'note' not in state
+    for op in ['device','note','ask']:
+        call('POST','/api/'+op,403,'{}',guest)
+    call('POST','/upload',403,b'abc',{**guest,'X-Name':'nope.jpg'})
+    for reserved in ['HomeOS-part-collision','HomeOS-trash-x','homeos-user-test']:
+        call('POST','/upload',400,b'abc',{'X-Name':reserved})
+    family=pair('f')
+    call('POST','/api/note',200,'{"text":"household"}',family)
+    assert json.loads(call('GET','/api/state',200,headers=family)[1])['note']=='household'
+    personal=pair('p')
+    assert json.loads(call('GET','/api/library',200,headers=personal)[1])==[]
+    call('POST','/upload',201,b'abc',{**personal,'X-Name':'own.html'})
+    personal_list=json.loads(call('GET','/api/library',200,headers=personal)[1])
+    assert len(personal_list)==1 and personal_list[0]['dir']==''
+    private_id=personal_list[0]['id']
+    assert call('GET','/save/'+private_id,200,headers=personal)[1]==b'abc'
+    call('GET',path,404,headers=personal)
+    for shared in [family,guest,{'Cookie':cookie}]:
+        assert private_id.encode() not in call('GET','/api/library',200,headers=shared)[1]
+        for prefix in ('/save/','/mini/','/file/'):
+            call('GET',prefix+private_id,404,headers=shared)
+    anon={'Cookie':''}
+    link='/s/'+command('d')
+    assert call('GET',link,200,headers=anon)[1]==content
+    assert 'attachment' in call('HEAD',link,200,headers=anon)[0].getheader('Content-Disposition')
+    assert command('x')=='ok'
+    call('GET',link,404,headers=anon)
+    assert command('t')=='ok'
+    assert any(f.read_bytes()==b'photo' for f in folder.glob('HomeOS-user-*/image.jpeg'))
+    assert b'image.jpeg' not in call('GET','/api/library',200,headers=family)[1]
+    code3=json.dumps({'code':command('b')})
+    call('POST','/pair',401,code3)
+    token=json.loads(call('POST','/backup/pair',200,code3,anon)[1])['token']
+    call('GET','/api/state',401,headers={'Cookie':'__Host-homeos='+token})
+    call('POST','/backup',400,b'abc',{'Authorization':'Bearer '+token,'X-Name':'text.txt'})
+    call('POST','/backup',401,b'abc',{'X-Name':'image.png'})
+    print('PASS  Profile isolation, download-only QR links, VPN policy, trusted access and pinned photo backup')
     call('POST','/logout',200,'{}')
     call('GET',cap,200,headers={'Cookie':second})
     call('POST','/logout',200,'{}',{'Cookie':second})
     call('GET',cap,401,headers={'Cookie':second})
     print('PASS  Player assets, protected captions, parallel movie/music byte ranges and independent sessions')
     call('GET',path,401)
-    for _ in range(4):call('POST','/pair',401,'{}')
+    for _ in range(3):call('POST','/pair',401,'{}')
     call('POST','/pair',429,'{}')
     print('PASS  Pairing, cookie policy, allowed routes, byte ranges, upload, logout and rate limit')
 finally:

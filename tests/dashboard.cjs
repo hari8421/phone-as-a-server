@@ -44,6 +44,9 @@ async function check(host) {
   };
   let paired = host;
   const state = {
+    role: "family",
+    profile: "Family",
+    profileId: "family",
     online: true,
     uploads: true,
     name: "Pixel 6a",
@@ -55,6 +58,30 @@ async function check(host) {
     battery: 65,
     free: 1234567890,
     total: 125000000000,
+    address: "https://100.70.0.3:8443",
+    fingerprint: "AA:BB",
+    mode: "wifi",
+    modeName: "Wi-Fi",
+    network: "Wi-Fi · 192.168.1.20",
+    peer: "",
+    health: {
+      uptime: 3845,
+      cpu: 10,
+      ram: 5000000,
+      ramTotal: 12000000,
+      tx: 2048,
+      rx: 3072,
+      history: [32, 34, 33],
+      thermal: 1,
+      connections: 2,
+      events: ["Session revoked"],
+    },
+    access: {
+      people: [{ name: "Guest", role: "viewer", id: "guest" }],
+      active: [{ role: "family", id: "sess", name: "Family", used: 100, until: 10000 }],
+      links: 0,
+    },
+    client: { source: "Camera", address: "", running: false, auto: false, status: "" },
     devices: [{ name: "Lamp", id: "desk" }],
     note: "first",
     revision: 0,
@@ -72,6 +99,34 @@ async function check(host) {
   function request(op, args) {
     calls.push(op);
     switch (op) {
+      case "network":
+        Object.assign(state, args);
+        break;
+      case "addProfile":
+        state.access.people.push({ ...args, id: "new" });
+        break;
+      case "revoke":
+        state.access.active = [];
+        break;
+      case "qr":
+        return { url: state.address + (args.id ? "/s/link" : ""), image: "data:image/png;base64,AAAA" };
+      case "manager":
+        return { folders: ["", "Movies/"], trash: [{ id: "x", file: "item.jpg" }] };
+      case "discoverBackup":
+        return { pin: "AA:BB" };
+      case "pairBackup":
+        state.client.address = "100.70.0.3";
+        state.client.until = Date.now() + 10000;
+        break;
+      case "autoBackup":
+        state.client.auto = args.value;
+        break;
+      case "runBackup":
+        state.client.running = true;
+        break;
+      case "cancelBackup":
+        state.client.running = false;
+        break;
       case "pair":
         paired = args.code === state.code;
         break;
@@ -123,7 +178,7 @@ async function check(host) {
   };
   try {
     // Loading into one script here keeps the same global lexical bindings as deferred scripts.
-    w.eval(read("players.js") + "\n" + read("main.js"));
+    w.eval(read("players.js") + "\n" + read("server.js") + "\n" + read("main.js"));
     await tick();
     if (!host) {
       assert.equal(el("#pair").hidden, false);
@@ -236,6 +291,91 @@ async function check(host) {
       assert(!el("#pair").hidden);
       assert(el("#dock").hidden);
       assert(!audio.hasAttribute("src"));
+      assert(!d.querySelector("nav [data-to=server]"));
+      state.devices = [];
+      state.role = "viewer";
+      state.profile = "Guest";
+      state.profileId = "guest";
+      state.uploads = false;
+      el("#pin").value = state.code;
+      await click("#pairing button");
+      assert(el("nav [data-to=devices]").hidden);
+      await click("nav [data-to=apps]");
+      assert(el("#note").closest("section").hidden);
+      await click("nav [data-to=library]");
+      assert(!d.querySelector("#libActions [data-act=upload]"));
+      await click("#filters [data-filter=music]");
+      assert(!el("#files").textContent.includes("My <b>mix</b>"));
+    } else {
+      await click("nav [data-to=server]");
+      const tab = (key) => click("#serverTabs [data-id=" + key + "]");
+      const act = (k) => click('[data-srv="' + k + '"]');
+      const submit = () => click("#serverForm .primary");
+      await tab("health");
+      assert.equal(d.querySelectorAll(".samples i").length, 3);
+      await tab("network");
+      assert(!d.querySelector("[data-srv=mode]"));
+      await click("#serverToggle [data-act=stop]");
+      await act("mode");
+      const select = el("#networkMode");
+      select.value = "vpn";
+      select.onchange();
+      assert(el("#vpnPeer").required);
+      el("#vpnPeer").value = "10.7.0.2";
+      el("[name=recover]").checked = true;
+      await submit();
+      assert(state.recover && state.mode === "vpn" && state.peer === "10.7.0.2");
+      await act("mode");
+      el("#networkMode").value = "tail";
+      el("#networkMode").onchange();
+      await submit();
+      assert(state.mode === "tail" && state.peer === "");
+      await click("#serverToggle [data-act=start]");
+      await tab("people");
+      await act("addPerson");
+      el("#role").value = "backup";
+      el("#role").onchange();
+      el("#serverForm [name=name]").value = "Camera <img>";
+      await submit();
+      assert(!d.querySelector("#serverBody img"));
+      await act("revoke");
+      await click("#yes");
+      assert.equal(state.access.active.length, 0);
+      await click("#serverBody [data-srv=issue][data-id=new]");
+      await submit();
+      assert(calls.includes("rotate"));
+      await click("#access [data-srv=qr]");
+      assert(el(".qrCode"));
+      await click("#body [data-act=close]");
+      await click("nav [data-to=server]");
+      await tab("backup");
+      await act("connectBackup");
+      el("#serverForm input").value = state.address;
+      await submit();
+      assert.equal(el("#serverForm code").textContent, "AA:BB");
+      el("#serverForm [name=code]").value = state.code;
+      await submit();
+      assert(!calls.includes("pairBackup"));
+      el("#serverForm [type=checkbox]").checked = true;
+      await submit();
+      await act("autoBackup");
+      assert(state.client.auto);
+      await act("runBackup");
+      assert(state.client.running);
+      await act("cancelBackup");
+      await click("nav [data-to=library]");
+      await click("#filters [data-filter=all]");
+      await act("folders");
+      await act("restore");
+      assert(calls.includes("manage"));
+      await click("#files [data-srv=file]");
+      await act("move");
+      el("#serverForm select").value = "Movies/";
+      await submit();
+      await click("#files [data-srv=file]");
+      await act("shareFile");
+      await click("#yes");
+      assert(el("#body code").textContent.endsWith("/s/link"));
     }
     assert.deepEqual(errors, []);
     console.log("PASS  Dashboard DOM and actions (" + (host ? "phone" : "paired browser") + ")");

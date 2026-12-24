@@ -19,7 +19,7 @@ import org.json.*;
 
 public final class Main extends Activity {
   private static final String ORIGIN = "https://appassets.androidplatform.net";
-  private static final int PICK = 20, VOICE = 21, NOTICE = 22;
+  private static final int SOURCE = 23, PICK = 20, VOICE = 21, NOTICE = 22;
   private Home home;
   private WebView view;
   private FrameLayout content;
@@ -207,8 +207,10 @@ public final class Main extends Activity {
         return home.state(true).toString();
       case "start":
         synchronized (home) {
-          if (home.portal != null || home.starting || picking)
+          if (home.service || home.portal != null || home.starting || picking)
             throw new Failure(409, "Wait for the current operation.");
+          home.stopping = false;
+          home.disarm();
           home.starting = true;
           home.message = "";
         }
@@ -226,11 +228,14 @@ public final class Main extends Activity {
             });
         break;
       case "stop":
+        home.stopSharing();
         stopService(new Intent(this, Sharing.class));
         break;
       case "rotate":
         Portal p = home.portal;
-        if (p != null) p.pairing.rotate();
+        if (p == null) throw new Failure(400, "Start sharing first.");
+        p.pairing.rotate(args.optString("id", "guest"), args.optBoolean("trust"));
+        home.health.event("Pairing code issued");
         break;
       case "uploads":
         home.uploads = home.portal != null && home.folder.tree != null && args.optBoolean("value");
@@ -238,12 +243,13 @@ public final class Main extends Activity {
       case "pick":
       case "forget":
         synchronized (home) {
-          if (home.portal != null || home.starting || picking)
+          if (home.service || home.portal != null || home.starting || picking)
             throw new Failure(409, "Stop sharing before changing folders.");
           picking = true;
         }
         if (op.equals("forget")) {
           try {
+            home.disarm();
             home.folder.select(null, 0);
           } finally {
             picking = false;
@@ -266,6 +272,109 @@ public final class Main extends Activity {
                 }
               });
         break;
+      case "network":
+        return home.network(args);
+      case "vpnSettings":
+        runOnUiThread(
+            () -> {
+              try {
+                String pkg =
+                    home.mode().equals(Route.TAIL) ? "com.tailscale.ipn" : "com.wireguard.android";
+                Intent start =
+                    args.optBoolean("settings")
+                        ? null
+                        : getPackageManager().getLaunchIntentForPackage(pkg);
+                startActivity(
+                    start != null
+                        ? start
+                        : new Intent(android.provider.Settings.ACTION_VPN_SETTINGS));
+              } catch (Exception e) {
+                warn("Open Android Settings → Network & internet → VPN.");
+              }
+            });
+        break;
+      case "addProfile":
+        home.pairing.add(args.optString("name"), args.optString("role"));
+        home.health.event("Profile created");
+        break;
+      case "removeProfile":
+      case "revoke":
+        {
+          boolean remove = op.equals("removeProfile");
+          String id = args.getString("id");
+          if (remove) home.pairing.remove(id);
+          else home.pairing.revokeId(id);
+          Portal live = home.portal;
+          if (live != null) live.cut(id, remove);
+          home.health.event(remove ? "Profile removed" : "Session revoked");
+          break;
+        }
+      case "revokeLinks":
+        {
+          home.pairing.clearLinks();
+          Portal live = home.portal;
+          if (live != null) live.cutLinks();
+          home.health.event("File links revoked");
+          break;
+        }
+      case "qr":
+        {
+          Portal live = home.portal;
+          if (live == null) throw new Failure(409, "Start sharing to generate a QR code.");
+          String address = "https://" + live.authority;
+          if (args.has("id")) {
+            address += "/s/" + live.pairing.link(home.catalog().get(args.getString("id")));
+            home.health.event("10-minute file link issued");
+          }
+          return new JSONObject().put("url", address).put("image", Qr.image(address)).toString();
+        }
+      case "copyLink":
+        {
+          Portal live = home.portal;
+          String link = args.getString("url");
+          if (live != null && link.startsWith("https://" + live.authority))
+            runOnUiThread(
+                () -> {
+                  ClipData data = ClipData.newPlainText("HomeOS", link);
+                  PersistableBundle extras = new PersistableBundle();
+                  extras.putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true);
+                  data.getDescription().setExtras(extras);
+                  getSystemService(ClipboardManager.class).setPrimaryClip(data);
+                });
+          break;
+        }
+      case "manager":
+        return home.folder.manager().toString();
+      case "manage":
+        home.folder.manage(args);
+        home.pairing.clearLinks();
+        Portal online = home.portal;
+        if (online != null) online.cutLinks();
+        home.health.event("File manager · " + args.optString("op"));
+        break;
+      case "pickBackup":
+        runOnUiThread(
+            () -> {
+              try {
+                startActivityForResult(
+                    new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
+                        .addFlags(
+                            Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
+                                | Intent.FLAG_GRANT_READ_URI_PERMISSION
+                                | Intent.FLAG_GRANT_PREFIX_URI_PERMISSION),
+                    SOURCE);
+              } catch (Exception unavailable) {
+                warn("Open the Android system file picker.");
+              }
+            });
+        break;
+      case "discoverBackup":
+      case "pairBackup":
+      case "autoBackup":
+      case "cancelBackup":
+      case "forgetBackup":
+      case "runBackup":
+        return home.backup.setup(op, args);
       case "configure":
         home.actions.configure(args);
         break;
@@ -323,7 +432,20 @@ public final class Main extends Activity {
   @Override
   protected void onActivityResult(int req, int result, Intent data) {
     super.onActivityResult(req, result, data);
-    if (req == PICK) {
+    if (req == SOURCE && result == RESULT_OK && data != null && data.getData() != null) {
+      home.jobs.execute(
+          () -> {
+            try {
+              home.backup.pick(data.getData());
+              js("window.refresh?.()");
+            } catch (Exception e) {
+              warn(
+                  e instanceof Failure
+                      ? e.getMessage()
+                      : "Cannot read this folder. Choose a local photo folder.");
+            }
+          });
+    } else if (req == PICK) {
       if (result != RESULT_OK || data == null || data.getData() == null) {
         picking = false;
         return;
@@ -332,13 +454,19 @@ public final class Main extends Activity {
       home.jobs.execute(
           () -> {
             try {
+              home.disarm();
+              if (home.backup.overlapsSource(data.getData()))
+                throw new Failure(400, "Choose a folder separate from your backup source.");
               home.folder.select(
                   data.getData(),
                   data.getFlags()
                       & (Intent.FLAG_GRANT_READ_URI_PERMISSION
                           | Intent.FLAG_GRANT_WRITE_URI_PERMISSION));
             } catch (Exception e) {
-              warn("Could not save access. Choose a folder in internal storage.");
+              warn(
+                  e instanceof Failure
+                      ? e.getMessage()
+                      : "Could not save access. Choose a folder in internal storage.");
             } finally {
               picking = false;
               js("window.refresh?.(true)");

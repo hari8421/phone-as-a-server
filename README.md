@@ -1,42 +1,35 @@
-# HomeOS 1.1 • Movies and music preview
+# HomeOS 1.3 · Private Android home server
 
-Use a spare Android phone as a private media and file server for your home Wi-Fi. Pick a folder, start sharing, then pair a browser. The Pixel remains the control panel. Built for Android 13+ with a Pixel 6a in mind.
+Use a spare Pixel 6a or another Android 13+ phone to serve your media and files. The Pixel is the owner console. Other devices use an HTTPS browser. Wi-Fi is the default. For access away from home, choose Tailscale or an existing private IPv4 VPN.
 
-**[Start here · Installation and how-to guide](docs/HOW-TO.md)** · **[Use the built-in players](docs/PLAYERS.md)** · [Build and test](docs/DEVELOPMENT.md) · [Try a mini app](examples/Focus.html)
-
-## Two built-in players
-
-**Movies** offers artwork, Continue watching, My list, optional WebVTT subtitles, speed control and ten-second jumps. **Music** has device-local playlists, liked songs, a queue, shuffle, repeat and a compact bar for listening while browsing. Each paired browser controls its own stream. The app uses your own files and does not connect to a streaming subscription.
+**[Install and set up HomeOS](docs/HOW-TO.md)** · **[Private access and photo backups](docs/REMOTE-AND-BACKUP.md)** · [Movie and music players](docs/PLAYERS.md) · [Build and test](docs/DEVELOPMENT.md)
 
 ## Your first stream
 
-1. Create an internal storage folder called `HomeOS`. Put a short MP4 and an MP3 in it.
-2. Install a signed APK or [build one](docs/DEVELOPMENT.md). Open **HomeOS → Choose folder** and select that folder.
-3. Tap **Start sharing** on trusted home Wi-Fi. Allow notifications for the stop button.
-4. Open the displayed HTTPS address on another device on the same subnet. [Verify the phone’s certificate fingerprint](docs/HOW-TO.md#3-verify-the-phone-and-pair) before entering the one-time code.
-5. Open **Library** and play a file. **Stop sharing** disconnects all browsers.
+1. Create **Internal storage → HomeOS** on the Pixel. Copy a short MP4 and an MP3 into it.
+2. Install the signed preview or [build the APK](docs/DEVELOPMENT.md). Open **HomeOS → Choose folder** and grant access to that folder.
+3. On trusted home Wi-Fi with the server VPN disconnected, tap **Start sharing**. Allow notifications for the stop control.
+4. On a second device on the same subnet, open the exact HTTPS address shown on the Pixel. [Verify the certificate fingerprint](docs/HOW-TO.md#3-verify-the-phone-and-pair) and enter the one-use guest code.
+5. Choose **Library → Movies** or **Music**. Each device plays its own stream.
 
-## What you can do
+## What’s in this preview
 
-| Feature | How it works |
+| I want to… | Where to start |
 | --- | --- |
-| Movies, music and photos | Play in the app or a browser. Search, filter, favorite, seek and resume video. The client decodes the original file. |
-| File transfer | Download from a paired browser. Switch uploads on at the phone when needed. No remote delete or overwrite command. |
-| Device controls | Set two private HTTP POST endpoints per device on the Pixel. Paired browsers can trigger configured actions. [Test with a simulated lamp](docs/HOW-TO.md#6-control-a-device). |
-| Apps | Share a household note and serve self-contained HTML tools to sandboxed browser frames. Includes a focus timer. |
-| Assistant | Use text, push-to-talk and optional spoken replies. Built-in actions work without a model. [Add an optional local model](docs/HOW-TO.md#8-optional-local-model) with llama.cpp in Termux. |
-| Phone health | See free internal storage, battery percentage, battery temperature and paired session count. |
+| Watch or listen away from home | [Server → Network](docs/REMOTE-AND-BACKUP.md#1-choose-how-the-pixel-is-reachable). Connect a VPN app on both devices. Keep port 8443 off the public internet. |
+| Give someone access | [Server → People](docs/REMOTE-AND-BACKUP.md#2-create-a-profile). Choose a Viewer, Contributor, Household, Personal folder or Backup only profile. Revoke individual sessions here. |
+| Copy my camera photos | [Server → Photo backup](docs/REMOTE-AND-BACKUP.md#3-back-up-photos-from-another-android-phone) in HomeOS on a second Android phone. Choose a camera folder, verify the server and schedule copies. |
+| Organize or share one file | [Library → All files](docs/REMOTE-AND-BACKUP.md#4-manage-files-and-share-a-qr-code). Rename, move, create folders, restore trash or issue a ten-minute QR download link. |
+| Check the phone | [Server → Health](docs/REMOTE-AND-BACKUP.md#5-monitor-the-pixel). See uptime, app CPU and traffic, available RAM, heat, storage warnings and recent activity. |
+| Play films and songs | [Library](docs/PLAYERS.md). Use artwork, captions, Continue watching, favorites, local playlists, shuffle and a queue. |
+| Control devices | [Devices](docs/HOW-TO.md#6-control-a-device) in Wi-Fi mode. Set two private HTTP POST endpoints per device. |
+| Run a small app | [Apps](docs/HOW-TO.md#5-run-mini-apps). Edit a household note or launch trusted, self-contained HTML in a sandboxed browser frame. Try the [focus timer](examples/Focus.html). |
+| Ask the assistant | [Assistant](docs/HOW-TO.md#7-use-the-assistant). Use text, push-to-talk and optional spoken replies. [Connect a local model](docs/HOW-TO.md#8-optional-local-model) using llama.cpp in Termux. |
 
-## Why this stack
+## Design and limits
 
-A native Android foreground service handles HTTPS, the system folder picker and file streams. The UI uses Android System WebView on the phone and plain HTML, CSS and JavaScript in remote browsers. No Spring Boot, Node service, database daemon, cloud account, root or container is required. The APK has no third-party runtime libraries.
+A native Android foreground service handles HTTPS and streams original files with 64 KiB copy buffers. The Android document picker scopes file access. The dashboard uses Android System WebView and ordinary browser APIs. The app uses ZXing Core for QR encoding. Wi-Fi sharing runs without root, a cloud account, Spring Boot or a separate application server.
 
-Each stream uses a 64 KiB copy buffer plus socket buffers. The index holds metadata. Uploads go to a temporary document in the chosen folder. There's no video transcoding, thumbnail generation or background AI process inside the APK. [Architecture and limits](docs/DEVELOPMENT.md#architecture) explain the trade-offs. No throughput or battery-life claims have been benchmarked on a physical Pixel.
+Use a dedicated local folder and keep an independent backup. A self-signed HTTPS identity belongs to each Pixel installation. Verify its fingerprint before pairing. The default guest can download shared files. Personal and backup folders are protected by HomeOS permissions and remain accessible to the Pixel owner. Manual **Stop sharing** revokes every session, including backup phones. VPN recovery after an interruption is opt-in.
 
-## Scope and privacy
-
-This is a personal-use preview for trusted Wi-Fi. Keep port 8443 off the public internet. All paired browsers have the same privileges. Use a dedicated folder with copies of non-sensitive files. The phone creates its own TLS identity, so web browsers will show a certificate warning. Never enter a code if you cannot verify the fingerprint.
-
-Sharing is manually started and stops on a network change, process exit or reboot. HTML mini apps run in the paired browser. There is no arbitrary Android app execution, wake-word listener, automatic device discovery, unattended reboot recovery or built-in language model. Keep separate backups.
-
-See the [first-run checklist and troubleshooting](docs/HOW-TO.md#9-test-before-relying-on-it) before leaving the phone unattended.
+This is a personal-use preview. There is no transcoder, always-listening microphone, Android app runner or public hosting mode. Test [screen-off operation and network changes](docs/HOW-TO.md#9-test-before-relying-on-it) on your own hardware. [Verification details](docs/DEVELOPMENT.md#preview-verification) distinguish automated checks from device tests.

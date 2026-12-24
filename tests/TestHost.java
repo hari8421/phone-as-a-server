@@ -28,15 +28,16 @@ public final class TestHost implements Portal.Backend {
 
   private synchronized void scan() throws Exception {
     ArrayList<Item> entries = new ArrayList<>();
-    try (var files = Files.list(root)) {
-      for (Path p : files.sorted().toList()) {
+    try (var files = Files.walk(root)) {
+      for (Path p : files.sorted().filter(Files::isRegularFile).toList()) {
+        String full = root.relativize(p).toString();
         String n = p.getFileName().toString();
-        String id = Base64.getUrlEncoder().withoutPadding().encodeToString(n.getBytes());
+        String id = Base64.getUrlEncoder().withoutPadding().encodeToString(full.getBytes());
         entries.add(
             new Item(
                 id,
                 n,
-                "",
+                full.substring(0, full.length() - n.length()),
                 Files.size(p),
                 0,
                 offset -> {
@@ -54,9 +55,11 @@ public final class TestHost implements Portal.Backend {
         Path.of("app/src/main/assets" + (path.equals("/") ? "/index.html" : path)));
   }
 
-  public void upload(String name, long length, InputStream in) throws Exception {
+  public void upload(Pairing.Profile profile, String name, long length, InputStream in)
+      throws Exception {
+    Path dest = Files.createDirectories(root.resolve(profile.root()));
     try (OutputStream out =
-        Files.newOutputStream(root.resolve(name), StandardOpenOption.CREATE_NEW)) {
+        Files.newOutputStream(dest.resolve(name), StandardOpenOption.CREATE_NEW)) {
       copy(in, out, length);
     }
     scan();
@@ -110,6 +113,7 @@ public final class TestHost implements Portal.Backend {
 
   public static void main(String[] args) throws Exception {
     expiryTest();
+    AccessChecks.run();
     KeyStore keys = KeyStore.getInstance("PKCS12");
     try (var stream = Files.newInputStream(Path.of(args[0]))) {
       keys.load(stream, "testing".toCharArray());
@@ -118,19 +122,45 @@ public final class TestHost implements Portal.Backend {
     km.init(keys, "testing".toCharArray());
     SSLContext tls = SSLContext.getInstance("TLS");
     tls.init(km.getKeyManagers(), null, null);
+    TestHost host = new TestHost(Path.of(args[1]));
     Portal p =
         new Portal(
             tls,
             InetAddress.getByName("127.0.0.1"),
             0,
             InetAddress::isLoopbackAddress,
-            new TestHost(Path.of(args[1])),
+            host,
             () -> System.exit(1),
             new Pairing(System::currentTimeMillis));
+    Pairing.Profile contributor = p.pairing.add("Test uploader", "contributor");
+    p.pairing.rotate(contributor.id, false);
     p.start();
     System.out.println(p.authority + " " + p.pairing.code());
-    while (System.in.read() != -1) {
-      p.pairing.rotate();
+    int command;
+    while ((command = System.in.read()) != -1) {
+      switch (command) {
+        case 'p', 'f', 'b' -> {
+          String role = command == 'p' ? "private" : command == 'f' ? "family" : "backup";
+          Pairing.Profile profile = p.pairing.add(role, role);
+          p.pairing.rotate(profile.id, true);
+        }
+        case 'd' -> {
+          System.out.println(p.pairing.link(host.index.get("dGVzdC5tcDQ")));
+          continue;
+        }
+        case 'x' -> {
+          p.pairing.clearLinks();
+          p.cutLinks();
+          System.out.println("ok");
+          continue;
+        }
+        case 't' -> {
+          AccessChecks.backup(p);
+          System.out.println("ok");
+          continue;
+        }
+        default -> p.pairing.rotate();
+      }
       System.out.println(p.pairing.code());
     }
     p.close();

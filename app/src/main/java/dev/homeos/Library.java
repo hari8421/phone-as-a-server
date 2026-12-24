@@ -50,6 +50,8 @@ final class Library {
             case "jpg", "jpeg" -> "image/jpeg";
             case "png" -> "image/png";
             case "webp" -> "image/webp";
+            case "avif" -> "image/avif";
+            case "heic", "heif" -> "image/heif";
             case "gif" -> "image/gif";
             case "vtt" -> "text/vtt";
             default -> "application/octet-stream";
@@ -75,17 +77,26 @@ final class Library {
 
   static final class Catalog {
     final Map<String, Item> items;
-    final String json;
+    final String json, sharedJson;
+    final Map<String, Long> personalBytes;
 
     Catalog(List<Item> list) throws Exception {
       Map<String, Item> byId = new LinkedHashMap<>();
-      JSONArray entries = new JSONArray();
+      Map<String, Long> usage = new HashMap<>();
+      JSONArray entries = new JSONArray(), shared = new JSONArray();
       for (Item item : list) {
         byId.put(item.id, item);
-        entries.put(item.json());
+        JSONObject metadata = item.json();
+        entries.put(metadata);
+        if (Pairing.Profile.shared(item)) shared.put(metadata);
+        int end = item.directory.indexOf('/');
+        if (end > 0 && item.directory.startsWith(Pairing.PRIVATE_PREFIX))
+          usage.merge(item.directory.substring(0, end), item.size, Long::sum);
       }
+      personalBytes = Collections.unmodifiableMap(usage);
       items = Collections.unmodifiableMap(byId);
       json = entries.toString();
+      sharedJson = shared.length() == entries.length() ? json : shared.toString();
     }
 
     Item get(String id) throws Failure {
@@ -158,6 +169,25 @@ final class Library {
         return skipped;
       }
     };
+  }
+
+  // A lost response must not make retries overwrite data or block an entire photo batch.
+  static boolean sameContent(InputStream incoming, InputStream saved, long length)
+      throws IOException {
+    DataInputStream sent = new DataInputStream(incoming), existing = new DataInputStream(saved);
+    byte[] a = new byte[32768], b = new byte[32768];
+    while (length > 0) {
+      int count = (int) Math.min(a.length, length);
+      sent.readFully(a, 0, count);
+      try {
+        existing.readFully(b, 0, count);
+      } catch (EOFException shorter) {
+        return false;
+      }
+      if (!Arrays.equals(a, b)) return false;
+      length -= count;
+    }
+    return saved.read() == -1;
   }
 
   static void copy(InputStream in, OutputStream out, long length) throws IOException {

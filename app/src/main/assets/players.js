@@ -30,10 +30,13 @@ function createPlayers() {
       String(n % 60).padStart(2, "0")
     );
   };
-  const trackLists = read("music-lists-v1", []);
-  const lists = Array.isArray(trackLists)
-    ? trackLists.filter((p) => typeof p?.name === "string" && Array.isArray(p.ids))
-    : [];
+  function readLists() {
+    const trackLists = read("music-lists-v1", []);
+    return Array.isArray(trackLists)
+      ? trackLists.filter((p) => typeof p?.name === "string" && Array.isArray(p.ids))
+      : [];
+  }
+  let lists = readLists();
   const progress = new Map();
   let catalog = null,
     byId = new Map(),
@@ -675,6 +678,10 @@ function createPlayers() {
   }
   window.addEventListener("pagehide", () => bookmark());
   return {
+    loadProfile() {
+      clear();
+      lists = readLists();
+    },
     sync,
     play,
     library,

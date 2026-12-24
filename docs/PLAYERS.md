@@ -1,12 +1,12 @@
-# Movies and music in HomeOS 1.1
+# Movies and music in HomeOS 1.3
 
 The Pixel serves files from your chosen folder. Open **Library → Movies** or **Library → Music** in the app or in a paired browser. Each client plays the original media locally. A laptop can play a song while another phone watches a film. No extra player app, cloud login or Termux installation is required.
 
 ## Update and connect
 
-1. If you have the original signed HomeOS 1.0 preview, finish uploads, stop sharing and open the signed 1.1 APK on the Pixel. Choose **Update**. It uses the same package and signing certificate with a higher version code. Keep your files backed up. If Android reports a signing conflict, stop and check the [signing notes](DEVELOPMENT.md#signing-and-upgrades) before uninstalling anything.
+1. If you have the signed HomeOS 1.0 or 1.1 preview, finish uploads, stop sharing and open the signed 1.3 APK on the Pixel. Choose **Update**. It uses the same package and signing certificate with a higher version code. Keep your files backed up. If Android reports a signing conflict, stop and check the [signing notes](DEVELOPMENT.md#signing-and-upgrades) before uninstalling anything.
 2. In the Pixel app, check the shared folder. Choose or refresh it if needed. Tap **Start sharing**.
-3. On your other phone, laptop or compatible TV browser, join the same trusted Wi-Fi. Open the address shown on the Pixel, [verify the certificate and pair](HOW-TO.md#3-verify-the-phone-and-pair). Refresh an old tab to load the new dashboard. A TV browser must support HTTPS, cookies, the certificate check and your file formats.
+3. On your other phone, laptop or compatible TV browser, join the same trusted Wi-Fi or [configure a private VPN](REMOTE-AND-BACKUP.md). Open the address shown on the Pixel, [verify the certificate and pair](HOW-TO.md#3-verify-the-phone-and-pair). Refresh an old tab to load the new dashboard. A TV browser must support HTTPS, cookies, the certificate check and your file formats.
 4. Open **Library**. Select **Movies** for a poster grid or **Music** for your songs. **All files** still offers the compact list with download buttons in the paired browser.
 
 ## Name your files
@@ -43,13 +43,13 @@ Use JPG, PNG or WebP images up to 2 MiB each. Each player first looks for artwor
 
 ## What is shared
 
-The shared library and its artwork are available to all paired devices. Playlists, favorites and movie positions stay in the current app or browser profile. They do not sync. A different browser, cleared site storage or a changed server address can have different history. Browser data can remain after signing out. Use a private window on borrowed devices.
+Each browser sees the library and artwork permitted by its profile. Backup only sessions cannot play files. Playlists, favorites and movie positions stay in the current app or browser profile. Profile storage in browsers is separate in 1.3. Old unscoped 1.1 browser history is not imported. History does not sync. A different browser, cleared site storage or a changed server address can have different history. Browser data can remain after signing out. Use a private window on borrowed devices.
 
 Playback is independent, with no synchronized watch party, casting or control of other players. Background and locked-screen playback depends on the browser and Android. Keep the player open during your first test. Performance depends on Wi-Fi throughput, file bitrate, device codecs and available server resources.
 
 ## Quick two-device test
 
 1. On device A, play a movie for 30 seconds. Seek ahead, close it and check **Continue watching**.
-2. On the Pixel, select **New code**. Pair device B and play a song. Open **Home** and check that the music bar stays visible.
+2. On the Pixel, select **Guest code**. Pair device B and play a song. Open **Home** and check that the music bar stays visible.
 3. Resume the movie on A. Verify that pausing it leaves the music on B alone.
 4. Sign out of A. On B, select the next track. Stop sharing on the Pixel and check that new requests on both clients fail after any buffered media runs out.

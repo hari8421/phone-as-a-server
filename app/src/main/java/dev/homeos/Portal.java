@@ -20,13 +20,18 @@ final class Portal implements Closeable {
 
     String api(String action, JSONObject body) throws Exception;
 
-    void upload(String name, long length, InputStream input) throws Exception;
+    void upload(Pairing.Profile profile, String name, long length, InputStream input)
+        throws Exception;
   }
 
   static final Map<String, String> ASSETS =
       Map.of(
           "/",
           "text/html",
+          "/server.js",
+          "text/javascript",
+          "/server.css",
+          "text/css",
           "/players.js",
           "text/javascript",
           "/players.css",
@@ -59,6 +64,23 @@ final class Portal implements Closeable {
   private final Set<Socket> active = ConcurrentHashMap.newKeySet();
   private final Runnable lost;
   private volatile boolean closed;
+  private final Map<Socket, Pairing.Grant> clients = new ConcurrentHashMap<>();
+  private final Set<Socket> downloads = ConcurrentHashMap.newKeySet();
+
+  void cut(String key, boolean profile) {
+    for (var connection : clients.entrySet()) {
+      Pairing.Grant grant = connection.getValue();
+      if (key.equals(profile ? grant.profile.id : grant.id)) quietClose(connection.getKey());
+    }
+  }
+
+  void cutLinks() {
+    for (Socket s : downloads) quietClose(s);
+  }
+
+  int connections() {
+    return clients.size() + downloads.size();
+  }
 
   Portal(
       SSLContext ssl,
@@ -76,7 +98,6 @@ final class Portal implements Closeable {
     listener = (SSLServerSocket) ssl.getServerSocketFactory().createServerSocket(port, 16, address);
     listener.setEnabledProtocols(new String[] {"TLSv1.3", "TLSv1.2"});
     authority = address.getHostAddress() + ":" + listener.getLocalPort();
-    pairing.rotate();
   }
 
   void start() {
@@ -118,7 +139,6 @@ final class Portal implements Closeable {
     quietClose(listener);
     workers.shutdownNow();
     for (Socket s : active) quietClose(s);
-    pairing.clear();
   }
 
   private void serve(SSLSocket socket) {
@@ -128,7 +148,7 @@ final class Portal implements Closeable {
       InputStream in = new BufferedInputStream(s.getInputStream(), 16384);
       Response out = new Response(new BufferedOutputStream(s.getOutputStream(), 32768));
       try {
-        handle(in, out);
+        handle(in, out, s);
       } catch (Exception e) {
         if (!out.started) {
           Failure f =
@@ -142,6 +162,8 @@ final class Portal implements Closeable {
     } catch (IOException ignored) {
       /* Disconnected or seek superseded a stream. */
     } finally {
+      clients.remove(socket);
+      downloads.remove(socket);
       active.remove(socket);
     }
   }
@@ -161,7 +183,7 @@ final class Portal implements Closeable {
     throw bad();
   }
 
-  private void handle(InputStream in, Response out) throws Exception {
+  private void handle(InputStream in, Response out, Socket socket) throws Exception {
     String[] request = line(in).split(" ", -1);
     if (request.length != 3 || !request[2].equals("HTTP/1.1")) throw bad();
     String path = request[1], method = request[0];
@@ -195,87 +217,151 @@ final class Portal implements Closeable {
       String n = h.getOrDefault("content-length", "0");
       if (!n.matches("[0-9]{1,14}")) throw bad();
       length = Long.parseLong(n);
-      if (!path.equals("/upload") && length > 32768) throw new Failure(413, "Request too large.");
+      if (!path.equals("/upload") && !path.equals("/backup") && length > 32768)
+        throw new Failure(413, "Request too large.");
     }
-    if (post && path.equals("/pair")) {
+
+    if (closed) throw new Failure(403, "Sharing has stopped.");
+    if (post && (path.equals("/pair") || path.equals("/backup/pair"))) {
       String code = readJson(in, length).optString("code");
-      if (closed) throw new Failure(403, "Sharing has stopped.");
-      String token = pairing.pair(code);
-      out.extra = "Set-Cookie: " + COOKIE + "=" + token + SESSION + "\r\n";
+      boolean backup = path.equals("/backup/pair");
+      String token = pairing.pair(code, backup);
+      Pairing.Grant grant = pairing.get(token);
+      if (grant == null) throw new Failure(401, "Pair again.");
+      if (backup) {
+        out.json(
+            200,
+            new JSONObject()
+                .put("token", token)
+                .put("profile", grant.profile.id)
+                .put("until", grant.until)
+                .toString());
+        return;
+      }
+      out.extra =
+          "Set-Cookie: "
+              + COOKIE
+              + "="
+              + token
+              + SESSION
+              + (grant.trusted ? "; Max-Age=2592000" : "")
+              + "\r\n";
       out.json(200, "{}");
       return;
     }
-    String token = "";
-    for (String cookie : h.getOrDefault("cookie", "").split(";")) {
-      String piece = cookie.trim();
-      if (piece.startsWith(COOKIE + "=")) token = piece.substring(COOKIE.length() + 1);
+    if (!post && path.startsWith("/s/")) {
+      downloads.add(socket);
+      Item item = pairing.resolve(path.substring(3), backend.catalog());
+      stream(item, "/save/" + item.id, h, out);
+      return;
     }
-    if (closed || !pairing.valid(token))
-      throw new Failure(401, "Pair this browser with the phone.");
+    boolean backup = post && path.equals("/backup");
+    String token = "";
+    if (backup) {
+      String auth = h.getOrDefault("authorization", "");
+      if (auth.startsWith("Bearer ")) token = auth.substring(7);
+    } else {
+      for (String cookie : h.getOrDefault("cookie", "").split(";")) {
+        String piece = cookie.trim();
+        if (piece.startsWith(COOKIE + "=")) token = piece.substring(COOKIE.length() + 1);
+      }
+    }
+    Pairing.Grant grant = pairing.get(token);
+    if (grant == null || backup != grant.profile.backup())
+      throw new Failure(401, "Pair this device with the phone.");
+    clients.put(socket, grant);
+    if (closed || !pairing.valid(token)) throw new Failure(401, "Access revoked.");
+    Pairing.Profile profile = grant.profile;
     if (post && path.equals("/logout")) {
       pairing.revoke(token);
       out.extra = "Set-Cookie: " + COOKIE + "=; Max-Age=0" + SESSION + "\r\n";
       out.json(200, "{}");
       return;
     }
-    if (post && path.equals("/upload")) {
-      String name = URLDecoder.decode(h.getOrDefault("x-name", ""), "UTF-8");
-      if (name.isBlank()
-          || name.startsWith(".")
-          || name.length() > 180
-          || name.matches("(?s).*[\\\\/:\\p{Cntrl}].*"))
-        throw new Failure(400, "Use a shorter, plain file name.");
+    if (post && (path.equals("/upload") || backup)) {
+      if (!profile.writes()) throw new Failure(403, "This profile is read only.");
+      String name = Names.valid(URLDecoder.decode(h.getOrDefault("x-name", ""), "UTF-8"));
+      if (backup && (!Names.photo(name) || length > 512L * 1024 * 1024))
+        throw new Failure(400, "Photo required (up to 512 MiB).");
       if (length <= 0 || length > 16L * 1024 * 1024 * 1024)
-        throw new Failure(413, "Files must be between 1 byte and 16 GiB.");
-      backend.upload(name, length, in);
+        throw new Failure(413, "Use a file between 1 byte and 16 GiB.");
+      backend.upload(profile, name, length, in);
       out.json(201, "{}");
       return;
     }
     if (!post
         && (path.startsWith("/file/") || path.startsWith("/save/") || path.startsWith("/mini/"))) {
       Item item = backend.catalog().get(path.substring(6));
-      String type = item.type;
-      if (path.startsWith("/mini/")) {
-        if (!"iframe".equals(h.get("sec-fetch-dest"))
-            || !item.kind.equals("apps")
-            || item.size > 1048576)
-          throw new Failure(403, "Only small HTML apps in the isolated viewer are allowed.");
-        type = "text/html; charset=utf-8";
-        out.policy = APP_POLICY;
-      } else if (path.startsWith("/save/") || type.equals("application/octet-stream")) {
-        type = "application/octet-stream";
-        out.extra =
-            "Content-Disposition: attachment; filename*=UTF-8''"
-                + URLEncoder.encode(item.name, "UTF-8").replace("+", "%20")
-                + "\r\n";
-      }
-      Slice slice;
-      try {
-        slice = new Slice(item.size, h.get("range"));
-      } catch (Failure e) {
-        out.extra = "Content-Range: bytes */" + item.size + "\r\n";
-        throw e;
-      }
-      out.extra += "Accept-Ranges: bytes\r\n";
-      if (slice.partial) out.extra += "Content-Range: " + slice.contentRange() + "\r\n";
-      try (InputStream stream = out.head ? null : item.source.open(slice.start)) {
-        out.headers(slice.partial ? 206 : 200, type, slice.length);
-        if (!out.head) copy(stream, out.stream, slice.length);
-      }
+      if (!profile.sees(item)) throw new Failure(404, "File unavailable.");
+      stream(item, path, h, out);
       return;
     }
     if (path.startsWith("/api/")) {
       String action = path.substring(5);
-      if (!post && (action.equals("state") || action.equals("library"))) {
-        out.json(200, backend.api(action, new JSONObject()));
+      if (!post && action.equals("state")) {
+        JSONObject state = new JSONObject(backend.api("state", new JSONObject()));
+        state
+            .put("role", profile.role)
+            .put("profile", profile.name)
+            .put("profileId", profile.id)
+            .put("sessionLabel", grant.id.substring(0, 5))
+            .put("uploads", profile.writes() && state.optBoolean("uploads"));
+        if (!profile.root().isEmpty()) state.put("folder", profile.name);
+        if (!profile.family()) {
+          for (String k : List.of("note", "revision", "ai", "devices")) state.remove(k);
+          state.put("devices", new org.json.JSONArray());
+        }
+        out.json(200, state.toString());
         return;
       }
-      if (post && Set.of("scan", "device", "ask", "note").contains(action)) {
+      if (!post && action.equals("library")) {
+        out.json(200, profile.library(backend.catalog()));
+        return;
+      }
+      if (post && action.equals("scan")) {
+        if (profile.family()) backend.api("scan", new JSONObject());
+        out.json(200, profile.library(backend.catalog()));
+        return;
+      }
+      if (post && Set.of("device", "ask", "note").contains(action)) {
+        if (!profile.family()) throw new Failure(403, "This action needs the household role.");
         out.json(200, backend.api(action, readJson(in, length)));
         return;
       }
     }
     throw new Failure(404, "Not found.");
+  }
+
+  private void stream(Item item, String path, Map<String, String> h, Response out)
+      throws Exception {
+    String type = item.type;
+    if (path.startsWith("/mini/")) {
+      if (!"iframe".equals(h.get("sec-fetch-dest"))
+          || !item.kind.equals("apps")
+          || item.size > 1048576)
+        throw new Failure(403, "Only small HTML apps in the isolated viewer are allowed.");
+      type = "text/html; charset=utf-8";
+      out.policy = APP_POLICY;
+    } else if (path.startsWith("/save/") || type.equals("application/octet-stream")) {
+      type = "application/octet-stream";
+      out.extra =
+          "Content-Disposition: attachment; filename*=UTF-8''"
+              + URLEncoder.encode(item.name, "UTF-8").replace("+", "%20")
+              + "\r\n";
+    }
+    Slice slice;
+    try {
+      slice = new Slice(item.size, h.get("range"));
+    } catch (Failure e) {
+      out.extra = "Content-Range: bytes */" + item.size + "\r\n";
+      throw e;
+    }
+    out.extra += "Accept-Ranges: bytes\r\n";
+    if (slice.partial) out.extra += "Content-Range: " + slice.contentRange() + "\r\n";
+    try (InputStream stream = out.head ? null : item.source.open(slice.start)) {
+      out.headers(slice.partial ? 206 : 200, type, slice.length);
+      if (!out.head) copy(stream, out.stream, slice.length);
+    }
   }
 
   private static JSONObject readJson(InputStream in, long n) throws IOException {

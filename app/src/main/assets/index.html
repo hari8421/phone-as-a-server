@@ -9,6 +9,8 @@
     <link rel="stylesheet" href="/ui.css" />
     <link rel="stylesheet" href="/players.css" />
     <script defer src="/players.js"></script>
+    <link rel="stylesheet" href="/server.css" />
+    <script defer src="/server.js"></script>
     <script defer src="/main.js"></script>
   </head>
   <body>
@@ -34,7 +36,7 @@
           <button class="primary wide">Connect to HomeOS</button>
           <small
             >Only pair on a trusted network. Verify the certificate fingerprint on the phone before
-            entering a code. Access lasts up to 12 hours.</small
+            entering a code. Use a separate browser profile for each person.</small
           >
         </form>
       </section>
@@ -85,7 +87,9 @@
                 aria-label="Search library"
                 id="query"
             /></label>
-            <select id="sort" aria-label="Sort files">
+            <select aria-label="Folder" id="directory">
+              <option value="*">All folders</option></select
+            ><select id="sort" aria-label="Sort files">
               <option value="new">Newest</option>
               <option value="name">Name</option>
               <option value="size">Largest</option>
@@ -94,6 +98,17 @@
           <div class="tabs" id="filters"></div>
           <div id="files"></div>
           <button id="more" class="soft" hidden>Show more</button>
+        </section>
+        <section id="server" hidden>
+          <div class="heading">
+            <div>
+              <h1>Server</h1>
+              <p>Manage access and backups on this phone.</p>
+            </div>
+            <div id="serverToggle"></div>
+          </div>
+          <div class="tabs" id="serverTabs"></div>
+          <div id="serverBody"></div>
         </section>
         <section id="devices" hidden>
           <div class="heading">
@@ -110,7 +125,10 @@
               Each button sends an HTTP POST to a preset address. A successful request confirms delivery
               only. Check the device to verify its state.
             </p>
-            <p>Only add low-risk devices such as lights. Every paired browser can use these controls.</p>
+            <p>
+              Only add low-risk devices such as lights. Household profiles can use these controls on
+              Wi-Fi.
+            </p>
           </section>
         </section>
         <section id="apps" hidden>
@@ -123,7 +141,7 @@
           <div class="columns">
             <section class="panel pad">
               <h2>Household note</h2>
-              <p>Everyone paired can read and edit this note.</p>
+              <p>Household profiles can read and edit this note.</p>
               <textarea
                 maxlength="6000"
                 id="note"

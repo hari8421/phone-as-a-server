@@ -1,0 +1,221 @@
+#serverBody h2 {
+  font-size: 20px;
+}
+#serverBody p,
+#serverForm p,
+#body > p {
+  margin: 12px 0;
+  line-height: 1.6;
+}
+#serverBody .row {
+  margin-top: 14px;
+}
+#serverBody .adminLine .row {
+  margin: 0;
+}
+#serverBody .panel,
+#body .adminLine,
+.profileName {
+  overflow-wrap: anywhere;
+}
+.adminLine,
+.statusLine {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.adminLine,
+.event {
+  padding: 16px 0;
+  border-top: 1px solid var(--line);
+  margin-top: 12px;
+}
+.adminLine > div:first-child {
+  flex: 1 1 130px;
+}
+.adminLine:last-child {
+  padding-bottom: 4px;
+}
+.statusLine {
+  padding: 16px 0 4px;
+  color: var(--muted);
+}
+.adminLine small,
+.healthGrid small,
+#body code {
+  display: block;
+  margin-top: 5px;
+}
+.adminLine .row {
+  gap: 14px;
+  margin: 0;
+}
+.adminLine button {
+  min-height: 40px;
+}
+.event {
+  font-size: 14px;
+  white-space: pre-wrap;
+  padding: 12px 0;
+  margin-top: 0;
+}
+#serverForm select {
+  display: block;
+  width: 100%;
+  margin-top: 6px;
+}
+#serverForm > .row,
+#body > .row {
+  margin-top: 18px;
+}
+#body img.qrCode {
+  margin: 14px auto;
+  width: min(280px, 92%);
+  border-radius: 12px;
+  max-height: 40dvh;
+}
+#body code {
+  padding: 12px;
+  background: var(--mist);
+  border-radius: 12px;
+  user-select: text;
+}
+#directory {
+  max-width: min(100%, 240px);
+}
+.profileName {
+  max-width: 118px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.healthGrid {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin: 18px 0;
+}
+.healthGrid > div {
+  background: var(--mist);
+  border-radius: 14px;
+  padding: 12px 15px;
+}
+.healthGrid small {
+  margin: 0 0 6px;
+}
+.healthGrid b {
+  font-size: clamp(15px, 2.5vw, 20px);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+.samples {
+  display: flex;
+  gap: 2px;
+  align-items: flex-end;
+  height: 92px;
+  background: var(--mist);
+  padding: 8px;
+  border-radius: 12px;
+  margin-bottom: 10px;
+}
+.samples i {
+  display: block;
+  background: var(--accent);
+  border-radius: 6px 6px 3px 3px;
+  flex: 1;
+  max-width: 14px;
+}
+@media (min-width: 801px) and (max-width: 1110px) {
+  nav button {
+    font-size: 13px;
+    padding: 9px 7px;
+  }
+  nav button svg {
+    display: none;
+  }
+}
+@media (max-width: 600px) {
+  .filter .search {
+    flex: 1 1 100%;
+  }
+  #directory {
+    flex: 1;
+    max-width: 60%;
+  }
+  #serverTabs button {
+    flex-shrink: 0;
+    padding: 9px 12px;
+    font-size: 13px;
+  }
+  #serverToggle button {
+    padding: 10px 12px;
+  }
+  nav button {
+    font-size: clamp(9px, 2.65vw, 12px);
+  }
+  .healthGrid > div {
+    padding: 12px;
+  }
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --ink: #ebf5ed;
+    --muted: #adbfba;
+    --line: #324942;
+    --accent: #9be1bd;
+    --mist: #243b33;
+    --paper: #0f1e1a;
+    --raised: #192c26;
+  }
+  .panel,
+  .metric,
+  .search,
+  dialog,
+  .outline,
+  nav,
+  .tabs button,
+  input,
+  select,
+  textarea,
+  .search input {
+    background-color: var(--raised);
+    border-color: var(--line);
+  }
+  .primary,
+  .tabs .active,
+  .message.mine,
+  #toast {
+    background: #99e0b9;
+    color: #103324;
+  }
+  nav button[aria-current="page"],
+  #quick button,
+  .soft {
+    background: var(--mist);
+  }
+  .danger {
+    background: #482c29;
+    color: #ffb7af;
+  }
+  #body .hint,
+  #pairError {
+    color: #ffb7af;
+  }
+  .tile:hover,
+  .file:hover,
+  nav button:hover,
+  .soft:hover,
+  .outline:hover,
+  .square:hover,
+  .song:hover {
+    background: #294238;
+  }
+  .primary:hover {
+    background: #bdf9d7;
+  }
+  #identity .dot {
+    flex: none;
+  }
+}

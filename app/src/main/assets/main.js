@@ -2,6 +2,7 @@
 const $ = (id) => document.getElementById(id),
   local = !!window.Phone;
 const icons = {
+  server: "M3 4h18v6H3zM3 14h18v6H3zM7 7h1m-1 10h1",
   home: "M3 10 12 3l9 7v11h-6v-7H9v7H3z",
   library: "M4 4v16M9 4v16M14 6l5 14M3 17h7",
   devices: "M4 5h16v14H4zM8 9v2m8-2v2M10 15h4",
@@ -52,19 +53,21 @@ const set = (id, html) => {
     $(id)._html = html;
   }
 };
+let storagePrefix = local ? "" : "unpaired:";
 const save = (k, v) => {
   try {
-    localStorage.setItem(k, JSON.stringify(v));
+    localStorage.setItem(storagePrefix + k, JSON.stringify(v));
   } catch {}
 };
 const read = (k, f) => {
   try {
-    return JSON.parse(localStorage.getItem(k)) ?? f;
+    return JSON.parse(localStorage.getItem(storagePrefix + k)) ?? f;
   } catch {
     return f;
   }
 };
-const pages = ["home", "library", "devices", "apps", "assistant"];
+const pages = ["home", "library", "devices", "apps", "assistant", ...(local ? ["server"] : [])];
+const isHousehold = () => local || state?.role === "family";
 const categories = {
   all: "All files",
   movies: "Movies",
@@ -86,6 +89,7 @@ let favorites = new Set(read("stars", [])),
   timer,
   transfer;
 const media = createPlayers();
+const server = local ? createServer() : null;
 const hostOnly = document.querySelectorAll(".host");
 hostOnly.forEach((x) => (x.hidden = !local));
 document.querySelectorAll("[data-icon]").forEach((x) => (x.innerHTML = icon(x.dataset.icon)));
@@ -132,6 +136,13 @@ function unpair() {
   items = [];
   notesRev = undefined;
   $("note").value = "";
+  $("query").value = "";
+  $("prompt").value = "";
+  ["deviceList", "mini", "files", "recent", "quick", "browse", "libActions"].forEach((id) => set(id, ""));
+  if (!local) {
+    storagePrefix = "unpaired:";
+    set("access", "");
+  }
   $("transcript").textContent = "";
 }
 async function api(op, data = {}) {
@@ -174,6 +185,17 @@ async function refresh(load = false) {
   try {
     const next = await api("state");
     if (id !== requestNum) return;
+    if (!local && storagePrefix !== "profile:" + next.profileId + ":") {
+      if (state) {
+        unpair();
+        return refresh(true);
+      }
+      storagePrefix = "profile:" + next.profileId + ":";
+      favorites = new Set(read("stars", []));
+      media.loadProfile();
+      filter = "all";
+      $("directory").value = "*";
+    }
     if (
       load ||
       !state ||
@@ -190,11 +212,13 @@ async function refresh(load = false) {
     $("loading").hidden = true;
     $("shell").hidden = false;
     $("pair").hidden = true;
-    $("alert").textContent = [state.message, state.warning].filter(Boolean).join(" ");
+    $("alert").textContent = [state.message, state.warning, state.health?.alert]
+      .filter(Boolean)
+      .join(" ");
     render();
   } catch (e) {
     if ($("pair").hidden) {
-      const msg = local ? e.message : "Server unavailable. Check sharing and Wi-Fi, then refresh.";
+      const msg = local ? e.message : "Server unavailable. Check sharing and your network, then refresh.";
       if (!$("loading").hidden) {
         $("loading").innerHTML =
           '<div class="panel pad"><h2>Could not connect</h2><p></p><br><button class="primary">Retry</button></div>';
@@ -206,11 +230,12 @@ async function refresh(load = false) {
 }
 window.refresh = refresh;
 function go(to, category) {
-  if (!pages.includes(to)) return;
+  if (!pages.includes(to) || (to === "devices" && !isHousehold())) return;
   page = to;
   if (category) {
     media.resetScope();
     filter = category;
+    $("directory").value = "*";
     $("query").value = "";
     limit = 60;
   }
@@ -222,11 +247,15 @@ function go(to, category) {
   window.scrollTo(0, 0);
 }
 function render() {
+  document.querySelector("nav [data-to=devices]").hidden = !isHousehold();
+  $("note").closest("section").hidden = !isHousehold();
+  $("modelInfo").hidden = !isHousehold();
+  if (page === "server") server.render();
   set(
     "identity",
     local
       ? `<span class="dot ${state.online ? "" : "off"}"></span>${state.online ? "Sharing" : "This phone"}`
-      : `<span class="dot"></span>Paired<button data-act="logout" class="square" aria-label="Sign out">${icon("exit")}</button>`,
+      : `<span class="dot"></span><span class="profileName">${esc(state.profile || "Paired")}</span><button data-act="logout" class="square" aria-label="Sign out">${icon("exit")}</button>`,
   );
   if (page === "home") dashboard();
   if (page === "library") library();
@@ -236,14 +265,16 @@ function render() {
 }
 const uploadButton = () => (!local && state.uploads ? btn("upload", "Upload", "upload", "primary") : "");
 const pickButton = () =>
-  local && !state.online ? btn("pick", "Choose folder", "folder", "primary") : "";
+  local && !state.online && !state.service && !state.starting
+    ? btn("pick", "Choose folder", "folder", "primary")
+    : "";
 function dashboard() {
   const n = items.length,
     s = state;
   const busy = s.starting;
   set(
     "badge",
-    `<span class="dot ${s.online ? "" : "off"}"></span>${s.online ? "Server online" : busy ? "Starting…" : "Sharing off"}`,
+    `<span class="dot ${s.online ? "" : "off"}"></span>${s.online ? "Server online" : busy ? "Starting…" : s.service ? "Waiting" : "Sharing off"}`,
   );
   $("phoneName").textContent = s.name || "Home server";
   $("tagline").textContent = s.scanning
@@ -253,15 +284,16 @@ function dashboard() {
       : local
         ? "Choose a folder to get started."
         : "No folder shared yet.";
-  const primary = s.online
-    ? btn("stop", "Stop sharing", "stop", "glass")
-    : busy
-      ? ""
-      : btn("start", "Start sharing", "wifi", "lime");
+  const primary =
+    s.online || s.service
+      ? btn("stop", "Stop sharing", "stop", "glass")
+      : busy
+        ? ""
+        : btn("start", "Start sharing", "wifi", "lime");
   set(
     "heroActions",
     local
-      ? !s.folder && !s.online
+      ? !s.folder && !s.online && !s.service && !busy
         ? btn("pick", "Choose folder", "folder", "lime") + btn("start", "Start sharing", "wifi", "glass")
         : primary + btn("browse", "Library", "library", s.online ? "lime" : "glass")
       : btn("browse", "Open library", "library", "lime") +
@@ -312,12 +344,18 @@ function dashboard() {
   );
 }
 function access() {
-  if (!local) return;
+  if (!local) {
+    set(
+      "access",
+      `<div class="panel pad"><h2>${esc(state.profile)}</h2><p>${esc({ viewer: "Read only", contributor: "Contributor", private: "Personal folder", family: "Household" }[state.role])} · ${esc(state.modeName)} · Session ${esc(state.sessionLabel)}</p></div>`,
+    );
+    return;
+  }
   const s = state;
   if (!s.online) {
     set(
       "access",
-      `<div class="panel pad"><h2>Browser access</h2><p>Start sharing on trusted Wi-Fi to see your address and pairing code. Paired browsers can read the folder, edit the note and use configured devices.</p>${s.folder ? `<div class="row">${btn("pick", "Change folder", "folder") + btn("forget", "Remove access", "", "link")}</div>` : ""}</div>`,
+      `<div class="panel pad"><h2>Browser access</h2><p>${esc(s.network)}. Start sharing for a read-only guest code. Use People to choose other permissions.</p><div class="row">${server.tabButton("network", "Network & VPN") + server.tabButton("people", "People")}</div>${s.folder && !s.service && !s.starting ? `<div class="row">${btn("pick", "Change folder", "folder") + btn("forget", "Remove access", "", "link")}</div>` : ""}</div>`,
     );
     return;
   }
@@ -325,11 +363,11 @@ function access() {
   set(
     "access",
     `<div class="panel pad"><div class="between"><h2>Browser access</h2><small>${s.sessions} paired</small></div>
-    <p>Open this address on the same Wi-Fi.</p><div class="address">${esc(s.address)}</div>
+    <p>Open on the same ${esc(s.modeName)} network.</p><div class="address">${esc(s.address)}</div><div class="row">${server.tabButton("people", "People & sessions")}<button data-srv="qr" class="soft">Address QR</button></div>
     <details><summary>Verify certificate before pairing</summary><p>Compare this SHA-256 fingerprint with the certificate in your browser. If it differs, stop.</p><code>${esc(s.fingerprint)}</code></details>
-    <div class="between"><div><div class="code">${s.code ? s.code.slice(0, 4) + " " + s.code.slice(4) : "—"}</div>
-      <small id="expires"></small></div>${btn("rotate", "New code", "scan")}</div>
-    ${s.folder ? `<label class="check"><input type="checkbox" id="uploads" ${s.uploads ? "checked" : ""}> Allow browser uploads</label><small>New files only. Turns off when sharing stops.</small>` : "<p>Stop sharing to choose a folder.</p>"}
+    <p>${s.code ? esc(s.access?.codeName || "Guest") + " · " + esc(s.access?.codeRole === "backup" ? "Backup only" : s.access?.remember ? "Trusted browser" : "Browser") : ""}</p><div class="between"><div><div class="code">${s.code ? s.code.slice(0, 4) + " " + s.code.slice(4) : "—"}</div>
+      <small id="expires"></small></div>${btn("rotate", "Guest code", "scan")}</div>
+    ${s.folder ? `<label class="check"><input type="checkbox" id="uploads" ${s.uploads ? "checked" : ""}> Allow browser uploads</label><small>For write-enabled profiles only. Turns off on disconnect. Backup profiles use a separate permission.</small>` : "<p>Stop sharing to choose a folder.</p>"}
     </div>`,
   );
   if (open) $("access").querySelector("details").open = true;
@@ -341,13 +379,28 @@ function row(f) {
   const star = favorites.has(f.id);
   return `<div class="file"><button data-open="${f.id}">${glyph(f.kind)}<span><b>${esc(f.name)}</b><small>${esc(f.dir)}${size(f.size)}</small></span></button>
     <button class="square ${star ? "starred" : ""}" data-star="${f.id}" aria-label="Favorite ${esc(f.name)}" aria-pressed="${star}">${icon("star")}</button>
-    ${local ? "" : `<a class="btn square" href="/save/${f.id}" download aria-label="Download ${esc(f.name)}">${icon("download")}</a>`}</div>`;
+    ${local ? `<button class="square" data-srv="file" data-id="${f.id}" aria-label="Manage ${esc(f.name)}">${icon("dots")}</button>` : `<a class="btn square" href="/save/${f.id}" download aria-label="Download ${esc(f.name)}">${icon("download")}</a>`}</div>`;
 }
 function library() {
   $("folderName").textContent = state.folder
     ? state.folder + " · " + items.length + " files"
     : "No shared folder";
-  set("libActions", btn("scan", "Refresh", "scan") + (state.folder ? "" : pickButton()) + uploadButton());
+  set(
+    "libActions",
+    btn("scan", "Refresh", "scan") +
+      (state.folder ? "" : pickButton()) +
+      uploadButton() +
+      (local && state.folder ? '<button data-srv="folders" class="soft">Folders & trash</button>' : ""),
+  );
+  const dirs = [...new Set(items.map((f) => f.dir))].sort();
+  const selected = $("directory").value;
+  set(
+    "directory",
+    '<option value="*">All folders</option>' +
+      dirs.map((d) => `<option value="${esc(d)}">${esc(d || "Top level")}</option>`).join(""),
+  );
+  $("directory").value = dirs.includes(selected) ? selected : "*";
+  $("directory").hidden = dirs.length < 2;
   set(
     "filters",
     Object.entries(categories)
@@ -355,9 +408,11 @@ function library() {
       .join(""),
   );
   const term = $("query").value.toLowerCase().trim();
+  const folderFilter = $("directory").value;
   const list = items.filter(
     (f) =>
       (filter === "all" || filter === f.kind || (filter === "star" && favorites.has(f.id))) &&
+      (folderFilter === "*" || f.dir === folderFilter) &&
       (f.dir + f.name).toLowerCase().includes(term),
   );
   if ($("sort").value === "name") list.sort((a, b) => a.name.localeCompare(b.name));
@@ -379,16 +434,28 @@ function library() {
   );
   $("more").hidden = list.length <= limit;
 }
-$("query").oninput = $("sort").onchange = () => {
-  limit = 60;
-  library();
-};
+$("query").oninput =
+  $("directory").onchange =
+  $("sort").onchange =
+    () => {
+      limit = 60;
+      library();
+    };
 $("more").onclick = () => {
   limit += 60;
   library();
 };
 
 function devices() {
+  const vpn = state.modeName && state.modeName !== "Wi-Fi";
+  document.querySelector("#devices [data-act=add]").hidden = !local || vpn;
+  if (vpn) {
+    set(
+      "deviceList",
+      empty("wifi", "Wi-Fi mode required", "Device webhooks are unavailable in VPN mode."),
+    );
+    return;
+  }
   const cards = state.devices
     .map(
       (d) => `<div class="panel pad"><div class="line">${glyph("devices")}<h3>${esc(d.name)}</h3>
@@ -410,7 +477,7 @@ function devices() {
   );
 }
 function apps() {
-  if (notesRev === undefined) {
+  if (isHousehold() && notesRev === undefined) {
     notesRev = state.revision;
     $("note").value = state.note;
   }
@@ -496,7 +563,7 @@ function player(f) {
 }
 function config(model) {
   const fields = model
-    ? `<p>Run llama-server on the Pixel at 127.0.0.1:8082. Enter the same private API key here. Anyone paired can ask the model.</p>
+    ? `<p>Run llama-server on the Pixel at 127.0.0.1:8082. Enter the same private API key here. Household profiles can ask the model.</p>
       <label>API key<input name="key" type="password" autocomplete="off" minlength="16" maxlength="128" required></label>
       <label>Assistant instructions<textarea name="persona" maxlength="600" rows="3">${esc(state.persona)}</textarea></label>`
     : `<p>Use private HTTP POST addresses on this Wi-Fi. Commands are unencrypted. Only use trusted, low-risk devices.</p>
@@ -744,6 +811,11 @@ document.addEventListener("click", (e) => {
   const b = e.target.closest("button");
   if (!b) return;
   const d = b.dataset;
+  if (d.srv && server) {
+    e.preventDefault();
+    run(() => server.handle(d));
+    return;
+  }
   if (media.handle(d)) return;
   if (d.act) {
     e.preventDefault();
